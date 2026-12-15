@@ -1,0 +1,6 @@
+Selamat datang, {{ name }}!
+
+Akun Anda di {{ app_name }} sudah aktif.
+Silakan login menggunakan email {{ email }}.
+
+Jika Anda tidak merasa mendaftar, abaikan email ini.

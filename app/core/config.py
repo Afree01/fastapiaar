@@ -44,6 +44,18 @@ class Settings(BaseSettings):
     CORS_ORIGINS: Annotated[list[str], NoDecode] = []
     CORS_ALLOW_CREDENTIALS: bool = False
 
+    # Mail. Driver: "log" (tampilkan di console, untuk development) atau "smtp"
+    MAIL_DRIVER: str = "log"
+    MAIL_HOST: str = "localhost"
+    MAIL_PORT: int = 587
+    MAIL_USERNAME: str = ""
+    MAIL_PASSWORD: str = ""
+    MAIL_ENCRYPTION: str = "starttls"  # starttls | ssl | none
+    MAIL_TIMEOUT: int = 30
+    MAIL_FROM_ADDRESS: str = "noreply@example.com"
+    MAIL_FROM_NAME: str = ""  # kosong = APP_NAME
+    MAIL_TEMPLATES_DIR: str = "app/templates/mail"
+
     # Pagination
     PAGINATION_PER_PAGE: int = 15
     PAGINATION_MAX_PER_PAGE: int = 100
