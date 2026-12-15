@@ -548,3 +548,8 @@ Karena itu:
 3. Router tidak berisi logika bisnis atau query; router memanggil service.
 4. Service mengatur transaksi (`commit`); repository hanya query (`flush`).
 5. Nama modul, class, dan fungsi berbahasa Inggris; pesan untuk pengguna berbahasa Indonesia.
+
+## Lisensi
+
+[MIT](LICENSE). Riwayat perubahan ada di [CHANGELOG.md](CHANGELOG.md).
+
