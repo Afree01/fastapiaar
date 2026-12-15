@@ -14,6 +14,14 @@ semuanya akan ditandai **Perlu tindakan** di bawah.
 
 ## [Belum dirilis]
 
+## [0.2.0] - 2026-12-15
+
+Halaman web dan Markdown: framework kini bisa menyajikan halaman HTML dan situs
+dokumentasi/blog dari file `.md`, selain API JSON. Tidak ada perubahan yang merusak proyek
+yang sudah ada.
+
+**Perlu tindakan:** jalankan `pip install -e ".[dev]"` untuk memasang dependensi baru.
+
 ### Ditambahkan
 
 - **Halaman web (view)**: `web.py` di setiap modul untuk halaman HTML (tanpa prefix `/api`,
@@ -29,6 +37,12 @@ semuanya akan ditandai **Perlu tindakan** di bawah.
 - Navigasi situs Markdown: `group_markdown_pages()` (menu per `group` di front matter) dan
   `adjacent_markdown_pages()` (tombol sebelumnya/berikutnya).
 - Block `main_class` di layout dasar untuk halaman dengan tata letak sendiri.
+
+### Diubah
+
+- Error untuk **browser** (header `Accept: text/html`) di URL di luar `API_PREFIX` kini tampil
+  sebagai halaman HTML, bukan JSON. Request ke `/api/...` dan client non-browser tetap mendapat
+  JSON seperti sebelumnya.
 
 ## [0.1.0] - 2026-12-15
 
@@ -65,5 +79,6 @@ Rilis pertama.
   fixture `client`, `session_factory`, `mail_fake`, `queue_fake`, helper `acting_as()`, dan
   `Factory` untuk data contoh.
 
-[Belum dirilis]: https://github.com/Afree01/fastapiaar/compare/v0.1.0...HEAD
+[Belum dirilis]: https://github.com/Afree01/fastapiaar/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Afree01/fastapiaar/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Afree01/fastapiaar/releases/tag/v0.1.0
