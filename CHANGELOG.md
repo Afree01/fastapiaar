@@ -22,6 +22,10 @@ semuanya akan ditandai **Perlu tindakan** di bawah.
   `/static` dengan helper `static()`, dan halaman error HTML untuk browser
   (`errors/<kode>.html`). Konfigurasi baru: `VIEWS_DIR`, `STATIC_DIR`, `STATIC_URL`.
 - Modul contoh `home` dengan halaman beranda `/`.
+- **Markdown**: filter template `| markdown`, `load_markdown_page()` untuk konten dari file
+  `.md` (front matter, judul, daftar isi, aman dari path traversal, cache otomatis), dan
+  `list_markdown_pages()` untuk menu navigasi. Mendukung tabel dan coretan; HTML mentah
+  di-escape secara default. Dependensi baru: `markdown-it-py`, `mdit-py-plugins`.
 
 ## [0.1.0] - 2026-12-15
 

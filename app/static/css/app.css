@@ -65,3 +65,14 @@ h1 { font-size: clamp(32px, 5vw, 48px); line-height: 1.1; margin: 0 0 16px; }
   text-decoration: none;
 }
 .links a:hover { border-color: var(--accent); }
+
+/* Konten dari Markdown: <article class="prose">{{ doc.html }}</article> */
+.prose { max-width: 72ch; }
+.prose h2, .prose h3 { margin: 2em 0 .5em; line-height: 1.25; scroll-margin-top: 16px; }
+.prose code { font-family: ui-monospace, Consolas, monospace; font-size: .9em; }
+.prose :not(pre) > code { padding: .1em .35em; border-radius: 4px; background: var(--line); }
+.prose pre { overflow-x: auto; padding: 16px; border: 1px solid var(--line); border-radius: 8px; }
+.prose table { width: 100%; border-collapse: collapse; margin: 1.5em 0; }
+.prose th, .prose td { padding: 8px 12px; border: 1px solid var(--line); text-align: left; }
+.prose blockquote { margin: 1.5em 0; padding-left: 16px; border-left: 3px solid var(--accent); color: var(--muted); }
+.prose img { max-width: 100%; }

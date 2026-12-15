@@ -92,6 +92,10 @@ def create_templates(views_dir: str | Path, modules_package: str | None = None) 
         app_env=settings.APP_ENV,
         static=static_url,
     )
+    # Di-import di sini karena markdown -> exceptions -> views (hindari import melingkar).
+    from .markdown import render_markdown
+
+    env.filters["markdown"] = render_markdown
     return Jinja2Templates(env=env)
 
 
