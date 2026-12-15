@@ -49,5 +49,5 @@ Rilis pertama.
   fixture `client`, `session_factory`, `mail_fake`, `queue_fake`, helper `acting_as()`, dan
   `Factory` untuk data contoh.
 
-[Belum dirilis]: https://github.com/OWNER/REPO/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/OWNER/REPO/releases/tag/v0.1.0
+[Belum dirilis]: https://github.com/Afree01/fastapiaar/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/Afree01/fastapiaar/releases/tag/v0.1.0

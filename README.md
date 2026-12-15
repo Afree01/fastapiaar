@@ -1,5 +1,7 @@
 # FastAPI AAR
 
+[![CI](https://github.com/Afree01/fastapiaar/actions/workflows/ci.yml/badge.svg)](https://github.com/Afree01/fastapiaar/actions/workflows/ci.yml)
+
 Kerangka proyek ringan bergaya Laravel/Django di atas [FastAPI](https://fastapi.tiangolo.com).
 FastAPI tetap dipakai apa adanya; yang ditambahkan adalah struktur, konvensi, CLI, dan
 base class supaya fitur baru bisa dibuat cepat dan seragam.
