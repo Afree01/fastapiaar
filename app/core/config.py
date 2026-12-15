@@ -18,6 +18,11 @@ class Settings(BaseSettings):
     APP_DEBUG: bool = True
     API_PREFIX: str = "/api"
 
+    # Struktur proyek (dipakai framework, jadi tidak di-hardcode di core)
+    APP_IMPORT: str = "app.main:app"
+    MODULES_PACKAGE: str = "app.modules"
+    MIGRATIONS_DIR: str = "migrations"
+
     # Database
     DATABASE_URL: str = "sqlite+aiosqlite:///./database.db"
     DB_ECHO: bool = False

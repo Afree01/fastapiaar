@@ -8,6 +8,8 @@ dependencies = [
     "sqlalchemy[asyncio]>=2.1",
     "aiosqlite>=0.22",
     "pydantic-settings>=2.16",
+    "alembic>=1.16",
+    "typer>=0.15",
 ]
 
 [project.optional-dependencies]
@@ -30,6 +32,7 @@ pythonpath = ["."]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+extend-exclude = ["migrations/versions"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]

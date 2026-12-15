@@ -20,7 +20,7 @@ def create_app() -> FastAPI:
         debug=settings.APP_DEBUG,
         lifespan=lifespan,
     )
-    register_routers(app, "app.modules", prefix=settings.API_PREFIX)
+    register_routers(app, settings.MODULES_PACKAGE, prefix=settings.API_PREFIX)
     return app
 
 

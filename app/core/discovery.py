@@ -1,23 +1,24 @@
 import importlib
 import pkgutil
+from collections.abc import Iterator
+from types import ModuleType
 
 from fastapi import APIRouter, FastAPI
 
 
-def register_routers(app: FastAPI, package: str, prefix: str = "") -> list[str]:
-    """Daftarkan otomatis setiap `<package>/<modul>/router.py` yang punya variabel `router`.
+def _iter_module_files(package: str, filename: str) -> Iterator[tuple[str, ModuleType]]:
+    """Import `<package>/<modul>/<filename>.py` untuk setiap modul yang memilikinya.
 
-    Modul tanpa router.py dilewati. Error di dalam router.py tetap dimunculkan,
+    Modul tanpa file tersebut dilewati. Error di dalam file tetap dimunculkan,
     supaya bug tidak tersembunyi.
     """
     pkg = importlib.import_module(package)
-    loaded: list[str] = []
 
     for info in sorted(pkgutil.iter_modules(pkg.__path__), key=lambda m: m.name):
         if not info.ispkg:
             continue
 
-        module_name = f"{package}.{info.name}.router"
+        module_name = f"{package}.{info.name}.{filename}"
         try:
             module = importlib.import_module(module_name)
         except ModuleNotFoundError as exc:
@@ -25,9 +26,20 @@ def register_routers(app: FastAPI, package: str, prefix: str = "") -> list[str]:
                 continue
             raise
 
+        yield info.name, module
+
+
+def register_routers(app: FastAPI, package: str, prefix: str = "") -> list[str]:
+    """Daftarkan otomatis setiap `<package>/<modul>/router.py` yang punya variabel `router`."""
+    loaded: list[str] = []
+    for name, module in _iter_module_files(package, "router"):
         router = getattr(module, "router", None)
         if isinstance(router, APIRouter):
             app.include_router(router, prefix=prefix)
-            loaded.append(info.name)
-
+            loaded.append(name)
     return loaded
+
+
+def import_models(package: str) -> list[str]:
+    """Import setiap `<package>/<modul>/models.py` agar model terdaftar di Base.metadata."""
+    return [name for name, _ in _iter_module_files(package, "models")]
