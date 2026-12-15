@@ -2,13 +2,36 @@ from collections.abc import AsyncIterator
 from typing import Annotated
 
 from fastapi import Depends
-from sqlalchemy import MetaData
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy import MetaData, event
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 from sqlalchemy.orm import DeclarativeBase
 
 from .config import settings
 
+
+def enable_sqlite_foreign_keys(engine: AsyncEngine) -> None:
+    """SQLite mengabaikan FOREIGN KEY (termasuk ON DELETE CASCADE) kecuali diaktifkan.
+
+    Sengaja TIDAK dipakai pada engine migration: batch mode Alembic membuat ulang
+    tabel, dan dengan foreign key aktif hal itu bisa memicu cascade delete.
+    """
+    if engine.dialect.name != "sqlite":
+        return
+
+    @event.listens_for(engine.sync_engine, "connect")
+    def _on_connect(dbapi_connection, connection_record):
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
+
 engine = create_async_engine(settings.DATABASE_URL, echo=settings.DB_ECHO)
+enable_sqlite_foreign_keys(engine)
 
 SessionLocal = async_sessionmaker(engine, expire_on_commit=False)
 

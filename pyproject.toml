@@ -10,6 +10,9 @@ dependencies = [
     "pydantic-settings>=2.16",
     "alembic>=1.16",
     "typer>=0.15",
+    "pwdlib[argon2]>=0.2",
+    "pyjwt>=2.10",
+    "email-validator>=2.2",
 ]
 
 [project.optional-dependencies]

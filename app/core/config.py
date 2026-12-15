@@ -23,6 +23,12 @@ class Settings(BaseSettings):
     MODULES_PACKAGE: str = "app.modules"
     MIGRATIONS_DIR: str = "migrations"
 
+    # Keamanan. SECRET_KEY wajib diisi: python manage.py key:generate
+    SECRET_KEY: str = ""
+    JWT_ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 30
+
     # Pagination
     PAGINATION_PER_PAGE: int = 15
     PAGINATION_MAX_PER_PAGE: int = 100

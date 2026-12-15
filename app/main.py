@@ -7,6 +7,7 @@ from app.core.config import settings
 from app.core.database import engine
 from app.core.discovery import register_routers
 from app.core.exceptions import register_exception_handlers
+from app.core.security import check_secret_key
 
 
 @asynccontextmanager
@@ -16,6 +17,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 def create_app() -> FastAPI:
+    check_secret_key()
     app = FastAPI(
         title=settings.APP_NAME,
         debug=settings.APP_DEBUG,

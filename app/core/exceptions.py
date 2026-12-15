@@ -20,6 +20,7 @@ logger = logging.getLogger(__name__)
 class AppError(Exception):
     status_code: int = status.HTTP_400_BAD_REQUEST
     message: str = "Permintaan tidak valid"
+    headers: dict[str, str] | None = None
 
     def __init__(self, message: str | None = None):
         self.message = message or self.message
@@ -33,6 +34,7 @@ class BadRequestError(AppError):
 class UnauthorizedError(AppError):
     status_code = status.HTTP_401_UNAUTHORIZED
     message = "Silakan login terlebih dahulu"
+    headers = {"WWW-Authenticate": "Bearer"}
 
 
 class ForbiddenError(AppError):
@@ -51,7 +53,7 @@ class ConflictError(AppError):
 
 
 async def _app_error_handler(request: Request, exc: AppError) -> JSONResponse:
-    return JSONResponse({"detail": exc.message}, status_code=exc.status_code)
+    return JSONResponse({"detail": exc.message}, status_code=exc.status_code, headers=exc.headers)
 
 
 async def _integrity_error_handler(request: Request, exc: IntegrityError) -> JSONResponse:

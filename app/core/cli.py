@@ -1,3 +1,4 @@
+import secrets
 from pathlib import Path
 from typing import Annotated, NoReturn
 
@@ -6,6 +7,7 @@ from alembic.util import CommandError
 
 from . import migrations
 from .config import settings
+from .discovery import iter_module_files
 from .generators import GeneratorError, make_module
 from .naming import InvalidNameError, ModuleNames
 
@@ -123,6 +125,34 @@ def create_cli() -> typer.Typer:
         for script in undone:
             typer.secho(f"Rolled back : {Path(script.path).stem}", fg=typer.colors.YELLOW)
 
+    @cli.command("key:generate")
+    def key_generate_cmd(
+        force: Annotated[bool, typer.Option(help="Ganti SECRET_KEY yang sudah ada")] = False,
+        show: Annotated[bool, typer.Option(help="Hanya tampilkan, tidak menulis ke .env")] = False,
+    ):
+        """Buat SECRET_KEY acak dan simpan ke file .env."""
+        key = secrets.token_urlsafe(64)
+        if show:
+            typer.echo(key)
+            return
+
+        env_file = Path(".env")
+        lines = env_file.read_text(encoding="utf-8").splitlines() if env_file.exists() else []
+        index = next((i for i, line in enumerate(lines) if line.startswith("SECRET_KEY=")), None)
+
+        if index is not None and lines[index].split("=", 1)[1].strip() and not force:
+            _fail(
+                "SECRET_KEY sudah ada di .env. Gunakan --force untuk menggantinya "
+                "(semua user akan ter-logout)."
+            )
+        if index is None:
+            lines.append(f"SECRET_KEY={key}")
+        else:
+            lines[index] = f"SECRET_KEY={key}"
+
+        env_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        typer.secho("SECRET_KEY disimpan ke .env", fg=typer.colors.GREEN)
+
     @cli.command("migrate:status")
     def status_cmd():
         """Tampilkan status setiap migration."""
@@ -133,5 +163,11 @@ def create_cli() -> typer.Typer:
         for script, done in rows:
             label, color = ("Ran    ", typer.colors.GREEN) if done else ("Pending", "yellow")
             typer.echo(typer.style(f"[{label}] ", fg=color) + Path(script.path).stem)
+
+    # Perintah tambahan dari modul: modules/<modul>/commands.py dengan fungsi register(cli)
+    for _, module in iter_module_files(settings.MODULES_PACKAGE, "commands"):
+        register = getattr(module, "register", None)
+        if callable(register):
+            register(cli)
 
     return cli

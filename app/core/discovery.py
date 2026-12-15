@@ -6,7 +6,7 @@ from types import ModuleType
 from fastapi import APIRouter, FastAPI
 
 
-def _iter_module_files(package: str, filename: str) -> Iterator[tuple[str, ModuleType]]:
+def iter_module_files(package: str, filename: str) -> Iterator[tuple[str, ModuleType]]:
     """Import `<package>/<modul>/<filename>.py` untuk setiap modul yang memilikinya.
 
     Modul tanpa file tersebut dilewati. Error di dalam file tetap dimunculkan,
@@ -32,7 +32,7 @@ def _iter_module_files(package: str, filename: str) -> Iterator[tuple[str, Modul
 def register_routers(app: FastAPI, package: str, prefix: str = "") -> list[str]:
     """Daftarkan otomatis setiap `<package>/<modul>/router.py` yang punya variabel `router`."""
     loaded: list[str] = []
-    for name, module in _iter_module_files(package, "router"):
+    for name, module in iter_module_files(package, "router"):
         router = getattr(module, "router", None)
         if isinstance(router, APIRouter):
             app.include_router(router, prefix=prefix)
@@ -42,4 +42,4 @@ def register_routers(app: FastAPI, package: str, prefix: str = "") -> list[str]:
 
 def import_models(package: str) -> list[str]:
     """Import setiap `<package>/<modul>/models.py` agar model terdaftar di Base.metadata."""
-    return [name for name, _ in _iter_module_files(package, "models")]
+    return [name for name, _ in iter_module_files(package, "models")]
