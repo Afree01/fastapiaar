@@ -52,6 +52,18 @@ class ConflictError(AppError):
     message = "Data bertentangan dengan data yang sudah ada"
 
 
+class TooManyRequestsError(AppError):
+    status_code = status.HTTP_429_TOO_MANY_REQUESTS
+    message = "Terlalu banyak percobaan, coba lagi nanti"
+
+    def __init__(self, message: str | None = None, *, retry_after: int | None = None):
+        if message is None and retry_after:
+            message = f"Terlalu banyak percobaan. Coba lagi dalam {retry_after} detik."
+        super().__init__(message)
+        if retry_after:
+            self.headers = {"Retry-After": str(retry_after)}
+
+
 async def _app_error_handler(request: Request, exc: AppError) -> JSONResponse:
     return JSONResponse({"detail": exc.message}, status_code=exc.status_code, headers=exc.headers)
 

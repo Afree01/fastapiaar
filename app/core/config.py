@@ -1,6 +1,8 @@
 from functools import lru_cache
+from typing import Annotated
 
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -29,6 +31,15 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     REFRESH_TOKEN_EXPIRE_DAYS: int = 30
 
+    # Rate limiting. Format: "<jumlah>/<second|minute|hour|day>"
+    RATE_LIMIT_ENABLED: bool = True
+    AUTH_RATE_LIMIT: str = "5/minute"
+
+    # CORS. Daftar origin dipisah koma, mis. "http://localhost:5173,https://app.com".
+    # Kosong = CORS nonaktif (hanya request dari origin yang sama).
+    CORS_ORIGINS: Annotated[list[str], NoDecode] = []
+    CORS_ALLOW_CREDENTIALS: bool = False
+
     # Pagination
     PAGINATION_PER_PAGE: int = 15
     PAGINATION_MAX_PER_PAGE: int = 100
@@ -36,6 +47,14 @@ class Settings(BaseSettings):
     # Database
     DATABASE_URL: str = "sqlite+aiosqlite:///./database.db"
     DB_ECHO: bool = False
+
+    @field_validator("CORS_ORIGINS", mode="before")
+    @classmethod
+    def _split_origins(cls, value: object) -> object:
+        if isinstance(value, str):
+            # Garis miring di akhir dibuang: browser mengirim origin tanpa "/".
+            return [o.strip().rstrip("/") for o in value.split(",") if o.strip()]
+        return value
 
 
 @lru_cache

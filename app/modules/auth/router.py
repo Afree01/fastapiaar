@@ -1,5 +1,7 @@
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Depends, status
 
+from app.core.config import settings
+from app.core.rate_limit import rate_limit
 from app.modules.user.schemas import UserRead
 
 from .dependencies import CurrentUser
@@ -8,13 +10,21 @@ from .service import AuthServiceDep
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
+# Mencegah tebak-tebakan password dan pendaftaran massal (per IP, per endpoint).
+throttle = [Depends(rate_limit(settings.AUTH_RATE_LIMIT))]
 
-@router.post("/register", response_model=UserRead, status_code=status.HTTP_201_CREATED)
+
+@router.post(
+    "/register",
+    response_model=UserRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=throttle,
+)
 async def register(data: RegisterRequest, service: AuthServiceDep):
     return await service.register(data)
 
 
-@router.post("/login", response_model=TokenResponse)
+@router.post("/login", response_model=TokenResponse, dependencies=throttle)
 async def login(data: LoginRequest, service: AuthServiceDep):
     return await service.login(data)
 

@@ -79,6 +79,16 @@ def test_login_wrong_password_and_unknown_email_look_the_same(client):
         assert response.headers["WWW-Authenticate"] == "Bearer"
 
 
+def test_login_is_rate_limited(client):
+    payload = {"email": "budi@example.com", "password": "tebak12345"}
+    statuses = [client.post("/api/auth/login", json=payload).status_code for _ in range(6)]
+
+    assert statuses == [401] * 5 + [429]
+    response = client.post("/api/auth/login", json=payload)
+    assert response.json()["detail"].startswith("Terlalu banyak percobaan")
+    assert int(response.headers["Retry-After"]) > 0
+
+
 def test_inactive_user_cannot_login(client, session_factory):
     create_user(session_factory, "nonaktif@example.com", is_active=False)
 

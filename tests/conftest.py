@@ -16,7 +16,14 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine  # no
 from app.core.config import settings  # noqa: E402
 from app.core.database import Base, enable_sqlite_foreign_keys, get_db  # noqa: E402
 from app.core.discovery import import_models  # noqa: E402
+from app.core.rate_limit import limiter  # noqa: E402
 from app.main import app  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _reset_rate_limiter():
+    # Semua request test datang dari "IP" yang sama; jangan sampai saling memengaruhi.
+    limiter.reset()
 
 
 @pytest.fixture
