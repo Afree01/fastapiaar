@@ -25,6 +25,11 @@ class Settings(BaseSettings):
     MODULES_PACKAGE: str = "app.modules"
     MIGRATIONS_DIR: str = "migrations"
 
+    # View (halaman HTML) dan file statis
+    VIEWS_DIR: str = "app/templates/views"
+    STATIC_DIR: str = "app/static"
+    STATIC_URL: str = "/static"
+
     # Dependency yang dipasang di router hasil make:module ("modul:nama").
     # Kosongkan agar modul baru dibuat tanpa proteksi login.
     MODULE_AUTH_DEPENDENCY: str = "app.modules.auth.dependencies:require_login"

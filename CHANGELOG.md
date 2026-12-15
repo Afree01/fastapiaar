@@ -14,6 +14,15 @@ semuanya akan ditandai **Perlu tindakan** di bawah.
 
 ## [Belum dirilis]
 
+### Ditambahkan
+
+- **Halaman web (view)**: `web.py` di setiap modul untuk halaman HTML (tanpa prefix `/api`,
+  tidak tampil di `/docs`), `view(request, "nama.html", {...})` dengan template Jinja2 dari
+  `app/templates/views/` atau folder `templates/` milik modul, layout dasar, file statis di
+  `/static` dengan helper `static()`, dan halaman error HTML untuk browser
+  (`errors/<kode>.html`). Konfigurasi baru: `VIEWS_DIR`, `STATIC_DIR`, `STATIC_URL`.
+- Modul contoh `home` dengan halaman beranda `/`.
+
 ## [0.1.0] - 2026-12-15
 
 Rilis pertama.

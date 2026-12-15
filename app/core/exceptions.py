@@ -3,16 +3,22 @@
 Lempar exception ini dari service/repository; handler mengubahnya menjadi
 response JSON `{"detail": "..."}` dengan status code yang sesuai, sama seperti
 format error bawaan FastAPI.
+
+Untuk browser yang membuka halaman web (bukan `API_PREFIX`), error ditampilkan sebagai
+halaman HTML dari template `errors/<kode>.html` atau `errors/default.html`.
 """
 
 import logging
 
 from fastapi import FastAPI, Request, status
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from sqlalchemy.exc import IntegrityError
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .validation import validation_error_handler
+from .views import render_error, wants_html
 
 logger = logging.getLogger(__name__)
 
@@ -64,27 +70,56 @@ class TooManyRequestsError(AppError):
             self.headers = {"Retry-After": str(retry_after)}
 
 
-async def _app_error_handler(request: Request, exc: AppError) -> JSONResponse:
-    return JSONResponse({"detail": exc.message}, status_code=exc.status_code, headers=exc.headers)
+HTTP_MESSAGES = {
+    404: "Halaman tidak ditemukan",
+    405: "Metode tidak diizinkan",
+}
 
 
-async def _integrity_error_handler(request: Request, exc: IntegrityError) -> JSONResponse:
+def _error_response(
+    request: Request,
+    status_code: int,
+    message: str,
+    headers: dict[str, str] | None = None,
+) -> Response:
+    if wants_html(request):
+        html = render_error(request, status_code, message, headers)
+        if html is not None:
+            return html
+    return JSONResponse({"detail": message}, status_code=status_code, headers=headers)
+
+
+async def _app_error_handler(request: Request, exc: AppError) -> Response:
+    return _error_response(request, exc.status_code, exc.message, exc.headers)
+
+
+async def _http_error_handler(request: Request, exc: StarletteHTTPException) -> Response:
+    # Error dari FastAPI/Starlette sendiri, mis. URL tidak ada (404) atau metode salah (405).
+    if wants_html(request):
+        message = HTTP_MESSAGES.get(exc.status_code, str(exc.detail))
+        html = render_error(request, exc.status_code, message, exc.headers)
+        if html is not None:
+            return html
+    return await http_exception_handler(request, exc)
+
+
+async def _integrity_error_handler(request: Request, exc: IntegrityError) -> Response:
     # Misalnya pelanggaran UNIQUE atau FOREIGN KEY. Detail SQL tidak dibocorkan ke client.
     logger.warning("IntegrityError: %s", exc.orig)
-    return JSONResponse({"detail": ConflictError.message}, status_code=status.HTTP_409_CONFLICT)
+    return _error_response(request, status.HTTP_409_CONFLICT, ConflictError.message)
 
 
-async def _unhandled_error_handler(request: Request, exc: Exception) -> JSONResponse:
+async def _unhandled_error_handler(request: Request, exc: Exception) -> Response:
     # Hanya aktif saat APP_DEBUG=false; saat debug, Starlette menampilkan traceback.
     logger.exception("Unhandled error", exc_info=exc)
-    return JSONResponse(
-        {"detail": "Terjadi kesalahan pada server"},
-        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+    return _error_response(
+        request, status.HTTP_500_INTERNAL_SERVER_ERROR, "Terjadi kesalahan pada server"
     )
 
 
 def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(RequestValidationError, validation_error_handler)
     app.add_exception_handler(AppError, _app_error_handler)
+    app.add_exception_handler(StarletteHTTPException, _http_error_handler)
     app.add_exception_handler(IntegrityError, _integrity_error_handler)
     app.add_exception_handler(Exception, _unhandled_error_handler)

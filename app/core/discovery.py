@@ -29,15 +29,28 @@ def iter_module_files(package: str, filename: str) -> Iterator[tuple[str, Module
         yield info.name, module
 
 
-def register_routers(app: FastAPI, package: str, prefix: str = "") -> list[str]:
-    """Daftarkan otomatis setiap `<package>/<modul>/router.py` yang punya variabel `router`."""
+def register_routers(
+    app: FastAPI,
+    package: str,
+    prefix: str = "",
+    *,
+    filename: str = "router",
+    include_in_schema: bool = True,
+) -> list[str]:
+    """Daftarkan otomatis setiap `<package>/<modul>/<filename>.py` yang punya variabel `router`."""
     loaded: list[str] = []
-    for name, module in iter_module_files(package, "router"):
+    for name, module in iter_module_files(package, filename):
         router = getattr(module, "router", None)
         if isinstance(router, APIRouter):
-            app.include_router(router, prefix=prefix)
+            app.include_router(router, prefix=prefix, include_in_schema=include_in_schema)
             loaded.append(name)
     return loaded
+
+
+def register_web_routers(app: FastAPI, package: str) -> list[str]:
+    """Daftarkan setiap `<package>/<modul>/web.py`: halaman HTML, tanpa prefix API dan
+    tanpa muncul di dokumentasi OpenAPI (/docs)."""
+    return register_routers(app, package, filename="web", include_in_schema=False)
 
 
 def import_models(package: str) -> list[str]:

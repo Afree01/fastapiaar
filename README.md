@@ -9,7 +9,8 @@ base class supaya fitur baru bisa dibuat cepat dan seragam.
 **Fitur:** struktur modular per fitur · auto-discovery router, model, dan perintah CLI ·
 CLI `manage.py` (generator modul, migration, server) · CRUD generik dengan pagination ·
 error dan pesan validasi berbahasa Indonesia · autentikasi JWT dengan refresh token dan role ·
-rate limiting · CORS · mail · queue · cache · alat bantu test (fixture, factory, fake).
+rate limiting · CORS · halaman web (template Jinja2 dan file statis) · mail · queue · cache ·
+alat bantu test (fixture, factory, fake).
 
 ## Daftar isi
 
@@ -22,6 +23,7 @@ rate limiting · CORS · mail · queue · cache · alat bantu test (fixture, fac
 - [Autentikasi](#autentikasi)
 - [Format response](#format-response)
 - [Rate limiting](#rate-limiting)
+- [Halaman web (view)](#halaman-web-view)
 - [Mail](#mail)
 - [Queue](#queue)
 - [Cache](#cache)
@@ -68,26 +70,33 @@ Buka dokumentasi API interaktif di <http://127.0.0.1:8000/docs>.
 │   │   ├── validation.py   # terjemahan pesan validasi
 │   │   ├── security.py     # hash password, JWT, BearerToken
 │   │   ├── rate_limit.py   # rate_limit("5/minute")
+│   │   ├── views.py        # view(request, "halaman.html"), halaman error
 │   │   ├── mail.py         # mail.send(Message(...))
 │   │   ├── queue.py        # @task, dispatch, worker
 │   │   ├── cache.py        # cache.get/set/remember
 │   │   ├── factory.py      # Factory untuk data contoh
 │   │   ├── testing.py      # plugin pytest: fixture, acting_as
 │   │   ├── cli.py          # perintah manage.py
-│   │   └── templates/      # template untuk make:module
-│   ├── templates/mail/     # template email (Jinja2)
+│   │   └── templates/      # template untuk make:module dan halaman error bawaan
+│   ├── templates/
+│   │   ├── views/          # layout dan halaman HTML (Jinja2)
+│   │   └── mail/           # template email (Jinja2)
+│   ├── static/             # CSS, JS, gambar → /static/...
 │   └── modules/            # ← aplikasi: satu folder per fitur
 │       ├── auth/           # login, register, refresh, logout, me
 │       ├── user/           # model User, manajemen user (admin), email selamat datang
+│       ├── home/           # halaman beranda / (contoh view)
 │       └── health/         # GET /api/health
 └── tests/
 ```
 
-Setiap modul berisi file-file berikut (semuanya opsional kecuali `router.py` untuk endpoint):
+Setiap modul berisi file-file berikut, semuanya opsional:
 
 | File | Isi |
 |---|---|
-| `router.py` | endpoint; hanya menerima request dan memanggil service |
+| `router.py` | endpoint API (di bawah `/api`); hanya menerima request dan memanggil service |
+| `web.py` | halaman HTML (tanpa prefix `/api`, tidak tampil di `/docs`) |
+| `templates/` | template halaman milik modul, dipanggil sebagai `<modul>/<file>.html` |
 | `schemas.py` | schema Pydantic untuk input dan output |
 | `models.py` | model tabel (SQLAlchemy) |
 | `service.py` | logika bisnis dan transaksi (commit) |
@@ -96,7 +105,7 @@ Setiap modul berisi file-file berikut (semuanya opsional kecuali `router.py` unt
 | `factories.py` | factory data contoh untuk test |
 | `commands.py` | perintah CLI tambahan untuk modul ini |
 
-Router, model, task, dan perintah CLI di setiap modul **terdaftar otomatis**; tidak perlu
+Router, halaman web, model, task, dan perintah CLI di setiap modul **terdaftar otomatis**; tidak perlu
 mengedit `main.py`.
 
 ## Perintah CLI
@@ -258,6 +267,8 @@ def register(cli: typer.Typer) -> None:
 | `DATABASE_URL` | SQLite `./database.db` | lihat contoh di `.env.example` |
 | `DB_ECHO` | `false` | tampilkan query SQL di log |
 | `MODULE_AUTH_DEPENDENCY` | `app.modules.auth.dependencies:require_login` | proteksi yang dipasang `make:module`; kosongkan agar modul baru publik |
+| `VIEWS_DIR` | `app/templates/views` | folder layout dan halaman HTML |
+| `STATIC_DIR` / `STATIC_URL` | `app/static` / `/static` | folder file statis dan URL-nya |
 | `MAIL_DRIVER` | `log` | `log` (tampil di console) atau `smtp` |
 | `MAIL_HOST` / `MAIL_PORT` | `localhost` / `587` | server SMTP |
 | `MAIL_USERNAME` / `MAIL_PASSWORD` | *(kosong)* | login SMTP |
@@ -378,6 +389,78 @@ Jika batas terlampaui: status 429 dengan header `Retry-After` (detik).
 **Batasan:** hitungan disimpan di memori proses. Dengan beberapa worker
 (`--workers 4`), setiap worker menghitung sendiri-sendiri, dan hitungan hilang saat server
 restart. Untuk skala besar, ganti dengan penyimpanan bersama seperti Redis.
+
+## Halaman web (view)
+
+Selain API JSON, modul bisa punya halaman HTML. Taruh route-nya di `web.py` (bukan
+`router.py`) dan template-nya di folder `templates/` milik modul:
+
+```
+app/modules/docs/
+├── web.py
+└── templates/
+    ├── index.html
+    └── page.html
+```
+
+```python
+# app/modules/docs/web.py
+from fastapi import APIRouter, Request
+from fastapi.responses import HTMLResponse
+
+from app.core.exceptions import NotFoundError
+from app.core.views import view
+
+router = APIRouter(prefix="/docs-site")
+PAGES = {"instalasi": "Instalasi", "konfigurasi": "Konfigurasi"}
+
+
+@router.get("", response_class=HTMLResponse)
+async def index(request: Request):
+    return view(request, "docs/index.html", {"pages": PAGES})
+
+
+@router.get("/{slug}", response_class=HTMLResponse)
+async def page(request: Request, slug: str):
+    if slug not in PAGES:
+        raise NotFoundError("Halaman dokumentasi tidak ditemukan")
+    return view(request, "docs/page.html", {"title": PAGES[slug]})
+```
+
+```jinja
+{# app/modules/docs/templates/page.html #}
+{% extends "layouts/app.html" %}
+
+{% block title %}{{ title }} · {{ app_name }}{% endblock %}
+
+{% block content %}
+<h1>{{ title }}</h1>
+{% endblock %}
+```
+
+- Route di `web.py` **tidak** memakai prefix `/api` dan tidak tampil di dokumentasi API
+  (`/docs`). Hati-hati memakai prefix `/docs`, karena URL itu sudah dipakai FastAPI.
+- Template dicari di `app/templates/views/` dulu, lalu di `templates/` milik modul
+  (`docs/page.html` → `app/modules/docs/templates/page.html`). Jadi template modul bisa
+  ditimpa tanpa mengubah modulnya.
+- Layout dasar ada di `app/templates/views/layouts/app.html`, dengan block `title`, `head`,
+  `nav`, `content`, `footer`, dan `scripts`.
+- Di setiap template tersedia `app_name`, `app_env`, `request`, `url_for()`, dan
+  `static("css/app.css")`. `static()` menambahkan `?v=...` sehingga browser otomatis memuat
+  versi terbaru setelah file berubah.
+- File di `app/static/` bisa diakses di `/static/...`.
+- Isi `{{ ... }}` di-escape otomatis (aman dari XSS). Variabel yang lupa dikirim langsung
+  menimbulkan error; untuk variabel opsional pakai `{% if x is defined %}`.
+- **Halaman error:** browser yang membuka halaman web yang tidak ada (atau memicu
+  `NotFoundError` dan sejenisnya) mendapat halaman HTML, bukan JSON. Buat
+  `app/templates/views/errors/404.html` (atau `errors/default.html` untuk semua kode) untuk
+  mengganti tampilannya; variabel yang tersedia: `status_code`, `title`, `message`. Request
+  ke `/api/...` tetap mendapat JSON.
+- **Belum tersedia:** login berbasis cookie/session dan proteksi CSRF untuk form. Halaman web
+  saat ini cocok untuk konten publik (dokumentasi, landing page, blog). Form yang mengubah
+  data sebaiknya tetap lewat API.
+
+Modul `home` (halaman `/`) adalah contoh; hapus atau ubah sesuai kebutuhan.
 
 ## Mail
 

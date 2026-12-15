@@ -1,0 +1,14 @@
+{% extends "layouts/app.html" %}
+
+{% block content %}
+<h1>{{ app_name }}</h1>
+<p class="lead">
+  Aplikasi berjalan. Halaman ini berasal dari
+  <code>app/modules/home/templates/index.html</code>; ubah atau hapus modul
+  <code>home</code> sesuai kebutuhan.
+</p>
+<ul class="links">
+  <li><a href="/docs">Dokumentasi API</a></li>
+  <li><a href="{{ api_prefix }}/health">Cek kesehatan</a></li>
+</ul>
+{% endblock %}
