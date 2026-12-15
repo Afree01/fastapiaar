@@ -138,6 +138,7 @@ Lalu:
        name: str = Field(min_length=1, max_length=255)
        price: int = Field(ge=0)
 
+
    class ProductUpdate(BaseModel):
        name: str | None = Field(default=None, min_length=1, max_length=255)
        price: int | None = Field(default=None, ge=0)
@@ -193,6 +194,7 @@ Buat `app/modules/<modul>/commands.py`:
 ```python
 import typer
 
+
 def register(cli: typer.Typer) -> None:
     @cli.command("product:import")
     def import_products(path: str):
@@ -241,11 +243,14 @@ Melindungi endpoint:
 ```python
 from app.modules.auth.dependencies import AdminUser, CurrentUser, require_admin, require_role
 
+
 @router.get("/orders")
-async def my_orders(user: CurrentUser): ...           # wajib login
+async def my_orders(user: CurrentUser): ...  # wajib login
+
 
 @router.delete("/{id}")
-async def destroy(id: int, admin: AdminUser): ...      # wajib admin
+async def destroy(id: int, admin: AdminUser): ...  # wajib admin
+
 
 router = APIRouter(dependencies=[Depends(require_admin)])  # seluruh router khusus admin
 ```
@@ -298,6 +303,7 @@ Pesan validasi bisa diubah dari proyek:
 
 ```python
 from app.core.validation import MESSAGES
+
 MESSAGES["missing"] = "Field ini harus diisi"
 ```
 
