@@ -1,0 +1,31 @@
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Konfigurasi aplikasi, dibaca dari environment variable / file .env."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    # Aplikasi
+    APP_NAME: str = "FastAPI AAR"
+    APP_ENV: str = "local"
+    APP_DEBUG: bool = True
+    API_PREFIX: str = "/api"
+
+    # Database
+    DATABASE_URL: str = "sqlite+aiosqlite:///./database.db"
+    DB_ECHO: bool = False
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+settings = get_settings()
