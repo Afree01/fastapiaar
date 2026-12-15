@@ -63,6 +63,11 @@ class Settings(BaseSettings):
     # Harus lebih besar dari timeout task terlama.
     QUEUE_RETRY_AFTER: int = 90
 
+    # Cache. Driver: "memory" (per proses, hilang saat restart) atau "database"
+    CACHE_DRIVER: str = "memory"
+    CACHE_TTL: int = 3600  # detik, dipakai jika ttl tidak disebut
+    CACHE_PREFIX: str = ""
+
     # Pagination
     PAGINATION_PER_PAGE: int = 15
     PAGINATION_MAX_PER_PAGE: int = 100

@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import pool  # noqa: E402
 from sqlalchemy.ext.asyncio import create_async_engine  # noqa: E402
 
+from app.core import cache as _cache  # noqa: E402, F401  (tabel cache)
 from app.core import queue as _queue  # noqa: E402, F401  (tabel jobs/failed_jobs)
 from app.core.config import settings  # noqa: E402
 from app.core.database import (  # noqa: E402
@@ -33,6 +34,7 @@ from app.main import app  # noqa: E402
 def _isolate():
     # Semua request test datang dari "IP" yang sama; jangan sampai saling memengaruhi.
     limiter.reset()
+    asyncio.run(_cache.cache.clear())  # driver memory (default saat test)
     # Email tidak pernah benar-benar dikirim saat test.
     mail.fake()
     yield

@@ -17,7 +17,7 @@ from sqlalchemy.engine import Connection, make_url
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.types import TypeDecorator
 
-from . import queue  # noqa: F401  (mendaftarkan tabel jobs dan failed_jobs)
+from . import cache, queue  # noqa: F401  (mendaftarkan tabel cache, jobs, failed_jobs)
 from .config import settings
 from .database import Base
 from .discovery import import_models
