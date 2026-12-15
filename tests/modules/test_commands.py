@@ -1,16 +1,13 @@
 from typer.testing import CliRunner
 
 from app.core.cli import create_cli
-from app.modules.user import commands as user_commands
 
-from .helpers import login
+from .helpers import auth_header, login
 
 runner = CliRunner()
 
 
-def test_user_create_admin(client, session_factory, monkeypatch):
-    monkeypatch.setattr(user_commands, "SessionLocal", session_factory)
-
+def test_user_create_admin(client):
     result = runner.invoke(
         create_cli(),
         ["user:create", "--admin"],
@@ -19,16 +16,12 @@ def test_user_create_admin(client, session_factory, monkeypatch):
 
     assert result.exit_code == 0, result.output
     assert "role: admin" in result.output
-    me = client.get(
-        "/api/auth/me",
-        headers={"Authorization": f"Bearer {login(client, 'admin@example.com')['access_token']}"},
-    )
+    tokens = login(client, "admin@example.com", "rahasia123")
+    me = client.get("/api/auth/me", headers=auth_header(tokens))
     assert me.json()["role"] == "admin"
 
 
-def test_user_create_shows_translated_validation_errors(session_factory, monkeypatch):
-    monkeypatch.setattr(user_commands, "SessionLocal", session_factory)
-
+def test_user_create_shows_translated_validation_errors(session_factory):
     result = runner.invoke(
         create_cli(),
         ["user:create", "--name", "A", "--email", "salah", "--password", "pendek"],
