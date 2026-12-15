@@ -7,7 +7,7 @@ base class supaya fitur baru bisa dibuat cepat dan seragam.
 **Fitur:** struktur modular per fitur · auto-discovery router, model, dan perintah CLI ·
 CLI `manage.py` (generator modul, migration, server) · CRUD generik dengan pagination ·
 error dan pesan validasi berbahasa Indonesia · autentikasi JWT dengan refresh token dan role ·
-rate limiting · CORS.
+rate limiting · CORS · mail · queue · cache · alat bantu test (fixture, factory, fake).
 
 ## Daftar isi
 
@@ -20,6 +20,9 @@ rate limiting · CORS.
 - [Autentikasi](#autentikasi)
 - [Format response](#format-response)
 - [Rate limiting](#rate-limiting)
+- [Mail](#mail)
+- [Queue](#queue)
+- [Cache](#cache)
 - [Testing dan kualitas kode](#testing-dan-kualitas-kode)
 - [Menjalankan di production](#menjalankan-di-production)
 - [Aturan arsitektur](#aturan-arsitektur)
@@ -63,11 +66,17 @@ Buka dokumentasi API interaktif di <http://127.0.0.1:8000/docs>.
 │   │   ├── validation.py   # terjemahan pesan validasi
 │   │   ├── security.py     # hash password, JWT, BearerToken
 │   │   ├── rate_limit.py   # rate_limit("5/minute")
+│   │   ├── mail.py         # mail.send(Message(...))
+│   │   ├── queue.py        # @task, dispatch, worker
+│   │   ├── cache.py        # cache.get/set/remember
+│   │   ├── factory.py      # Factory untuk data contoh
+│   │   ├── testing.py      # plugin pytest: fixture, acting_as
 │   │   ├── cli.py          # perintah manage.py
 │   │   └── templates/      # template untuk make:module
+│   ├── templates/mail/     # template email (Jinja2)
 │   └── modules/            # ← aplikasi: satu folder per fitur
 │       ├── auth/           # login, register, refresh, logout, me
-│       ├── user/           # model User + manajemen user (admin)
+│       ├── user/           # model User, manajemen user (admin), email selamat datang
 │       └── health/         # GET /api/health
 └── tests/
 ```
@@ -81,9 +90,11 @@ Setiap modul berisi file-file berikut (semuanya opsional kecuali `router.py` unt
 | `models.py` | model tabel (SQLAlchemy) |
 | `service.py` | logika bisnis dan transaksi (commit) |
 | `repository.py` | query database |
+| `tasks.py` | task untuk queue |
+| `factories.py` | factory data contoh untuk test |
 | `commands.py` | perintah CLI tambahan untuk modul ini |
 
-Router, model, dan perintah CLI di setiap modul **terdaftar otomatis**; tidak perlu
+Router, model, task, dan perintah CLI di setiap modul **terdaftar otomatis**; tidak perlu
 mengedit `main.py`.
 
 ## Perintah CLI
@@ -101,6 +112,13 @@ Jalankan dengan `python manage.py <perintah>`. Tambahkan `--help` untuk detail.
 | `key:generate [--force] [--show]` | buat `SECRET_KEY` di `.env` |
 | `user:create [--admin]` | buat user (password diminta tanpa ditampilkan) |
 | `auth:prune-tokens` | hapus refresh token kedaluwarsa/dicabut (cocok dijadwalkan harian) |
+| `mail:test <email>` | kirim email percobaan untuk mengecek konfigurasi mail |
+| `queue:work [--queue a,b] [--stop-when-empty] [--max-jobs N]` | jalankan worker queue |
+| `queue:failed` | daftar job yang gagal |
+| `queue:retry <id\|all>` | masukkan kembali job gagal ke antrean |
+| `queue:flush` | hapus semua catatan job gagal |
+| `cache:clear` | kosongkan cache |
+| `cache:prune` | hapus entri cache database yang kedaluwarsa |
 
 ## Membuat fitur baru
 
@@ -238,6 +256,17 @@ def register(cli: typer.Typer) -> None:
 | `DATABASE_URL` | SQLite `./database.db` | lihat contoh di `.env.example` |
 | `DB_ECHO` | `false` | tampilkan query SQL di log |
 | `MODULE_AUTH_DEPENDENCY` | `app.modules.auth.dependencies:require_login` | proteksi yang dipasang `make:module`; kosongkan agar modul baru publik |
+| `MAIL_DRIVER` | `log` | `log` (tampil di console) atau `smtp` |
+| `MAIL_HOST` / `MAIL_PORT` | `localhost` / `587` | server SMTP |
+| `MAIL_USERNAME` / `MAIL_PASSWORD` | *(kosong)* | login SMTP |
+| `MAIL_ENCRYPTION` | `starttls` | `starttls` (port 587), `ssl` (port 465), atau `none` |
+| `MAIL_FROM_ADDRESS` / `MAIL_FROM_NAME` | `noreply@example.com` / `APP_NAME` | pengirim |
+| `MAIL_TEMPLATES_DIR` | `app/templates/mail` | folder template email |
+| `QUEUE_DRIVER` | `sync` | `sync` (langsung jalan) atau `database` (butuh worker) |
+| `QUEUE_RETRY_AFTER` | `90` | detik sebelum job yang macet diambil ulang |
+| `CACHE_DRIVER` | `memory` | `memory` atau `database` |
+| `CACHE_TTL` | `3600` | masa simpan default (detik) |
+| `CACHE_PREFIX` | *(kosong)* | awalan key, berguna jika beberapa aplikasi berbagi database |
 
 Untuk PostgreSQL atau MySQL, pasang driver async-nya (`pip install asyncpg` atau
 `pip install aiomysql`) lalu ganti `DATABASE_URL`.
@@ -348,6 +377,89 @@ Jika batas terlampaui: status 429 dengan header `Retry-After` (detik).
 (`--workers 4`), setiap worker menghitung sendiri-sendiri, dan hitungan hilang saat server
 restart. Untuk skala besar, ganti dengan penyimpanan bersama seperti Redis.
 
+## Mail
+
+```python
+from app.core.mail import Message, mail
+
+await mail.send(Message(to="budi@example.com", subject="Halo", text="Isi email"))
+
+# Dengan template app/templates/mail/invoice.html dan/atau invoice.txt (Jinja2)
+await mail.send(
+    Message.from_template(
+        "invoice", to=user.email, subject="Tagihan Anda", context={"total": 150_000}
+    )
+)
+```
+
+- Saat development (`MAIL_DRIVER=log`) email **tidak dikirim**, hanya ditampilkan di console.
+- Isi variabel `{{ ... }}` di template `.html` di-escape otomatis. Variabel yang lupa dikirim
+  langsung menimbulkan error, bukan email dengan bagian kosong. `{{ app_name }}` selalu tersedia.
+- Cek konfigurasi SMTP: `python manage.py mail:test alamat@anda.com`.
+- Mengirim email lambat (1 sampai 3 detik). Dari endpoint, kirim lewat [queue](#queue).
+
+## Queue
+
+Untuk pekerjaan lambat (kirim email, olah file, panggil API lain) agar response tetap cepat.
+Definisikan task di `app/modules/<modul>/tasks.py`:
+
+```python
+from app.core.queue import task
+
+
+@task(max_attempts=3, backoff=60, timeout=60)
+async def send_invoice(order_id: int) -> None: ...
+```
+
+Menjalankan:
+
+```python
+await send_invoice.dispatch(order.id)  # masuk antrean
+await send_invoice.later(300).dispatch(order.id)  # ditunda 5 menit
+await send_invoice.on_queue("emails").dispatch(order.id)  # antrean tertentu
+await send_invoice.using(db).dispatch(order.id)  # ikut transaksi session db
+await send_invoice(order.id)  # langsung, tanpa antrean
+```
+
+- Argumen harus bisa diubah ke JSON: kirim `order.id`, **bukan** objek `Order`. Task membaca
+  ulang datanya dari database (`async with SessionLocal() as db: ...`).
+- Dispatch **setelah** commit, atau pakai `.using(db)` agar job ikut tersimpan saat commit.
+  Kalau tidak, worker bisa menjalankan job sebelum datanya ada.
+- `QUEUE_DRIVER=sync` (default) menjalankan task langsung saat dispatch, sehingga tidak butuh
+  worker. `.later()` diabaikan dan error task langsung terlihat di request.
+- `QUEUE_DRIVER=database` menyimpan job di tabel `jobs`. Jalankan worker:
+  ```powershell
+  python manage.py queue:work                       # antrean "default"
+  python manage.py queue:work --queue emails,default  # urutan = prioritas
+  ```
+  Beberapa worker boleh berjalan bersamaan. Job yang gagal diulang setelah `backoff` detik;
+  setelah `max_attempts` kali dipindah ke `failed_jobs` (lihat `queue:failed`, `queue:retry`).
+  Jika worker mati di tengah job, job itu diambil ulang setelah `QUEUE_RETRY_AFTER` detik,
+  jadi buat task yang aman dijalankan lebih dari sekali.
+
+Contoh nyata: `send_welcome_email` di `app/modules/user/tasks.py`, di-dispatch saat register.
+
+## Cache
+
+```python
+from app.core.cache import cache
+
+await cache.set("kurs:usd", 16_250, ttl=600)  # 10 menit; ttl=None = selamanya
+await cache.get("kurs:usd")  # None jika tidak ada
+await cache.delete("kurs:usd")
+
+# Ambil dari cache; jika belum ada, hitung, simpan, lalu kembalikan
+stats = await cache.remember("dashboard:stats", 300, hitung_statistik)
+```
+
+- Nilai harus bisa diubah ke JSON. Untuk schema Pydantic simpan
+  `model.model_dump(mode="json")`; objek ORM jangan disimpan langsung.
+- `remember` yang dipanggil bersamaan untuk key yang sama hanya menghitung sekali. Error tidak
+  ikut disimpan.
+- `memory` (default) paling cepat, tapi hilang saat restart dan setiap worker server punya cache
+  sendiri. `database` dipakai bersama semua worker; jadwalkan `cache:prune`.
+- Hapus cache saat datanya berubah (mis. di service setelah update), atau pakai `ttl` pendek.
+
 ## Testing dan kualitas kode
 
 ```powershell
@@ -356,8 +468,54 @@ ruff check .        # cek kesalahan
 ruff format .       # rapikan format
 ```
 
-Test memakai database sementara; `database.db` tidak tersentuh. Fixture `client` dan
-`session_factory` di `tests/conftest.py` siap dipakai untuk test modul baru.
+`tests/conftest.py` mengaktifkan plugin test dari framework:
+
+```python
+pytest_plugins = ["app.core.testing"]
+```
+
+Plugin ini memaksa lingkungan test yang aman: database in-memory, queue `sync`, cache
+`memory`, dan **email selalu dipalsukan**. Test tidak pernah menyentuh `database.db` atau
+server email sungguhan, meskipun `.env` berisi konfigurasi production.
+
+| Fixture / helper | Fungsi |
+|---|---|
+| `client` | `TestClient` aplikasi dengan database sementara berisi semua tabel |
+| `session_factory` | database sementara tersebut (dipakai juga oleh task dan factory) |
+| `mail_fake` | `mail_fake.assert_sent(to=..., subject=...)`, `assert_nothing_sent()` |
+| `queue_fake` | job dicatat, tidak dijalankan: `assert_dispatched(task)`, `run_all()` |
+| `acting_as(client, user)` | kirim request sebagai user tanpa login |
+
+Factory untuk membuat data contoh (letakkan di `app/modules/<modul>/factories.py`):
+
+```python
+class ProductFactory(Factory[Product]):
+    model = Product
+
+    def definition(self, n: int) -> dict:
+        return {"name": f"Produk {n}", "price": 1000 * n}
+```
+
+Contoh test:
+
+```python
+from app.core.testing import acting_as
+from app.modules.user.factories import UserFactory
+
+
+def test_admin_can_list_users(client):
+    acting_as(client, UserFactory().admin().create())
+    UserFactory().create_many(3)
+
+    response = client.get("/api/users")
+
+    assert response.json()["meta"]["total"] == 4
+
+
+def test_register_sends_welcome_email(client, mail_fake):
+    client.post("/api/auth/register", json={...})
+    mail_fake.assert_sent(to="budi@example.com", subject="Selamat datang")
+```
 
 ## Menjalankan di production
 
@@ -371,7 +529,14 @@ Test memakai database sementara; `database.db` tidak tersentuh. Fixture `client`
   ```
   `--proxy-headers` diperlukan jika di belakang reverse proxy (Nginx, Caddy, load balancer)
   agar rate limiting membaca IP asli client. Sesuaikan `--forwarded-allow-ips` dengan IP proxy.
-- Jadwalkan `python manage.py auth:prune-tokens` (mis. harian lewat cron/Task Scheduler).
+- Mail: `MAIL_DRIVER=smtp` beserta kredensialnya, lalu cek dengan `mail:test`.
+- Queue: `QUEUE_DRIVER=database`, lalu jalankan `python manage.py queue:work` sebagai
+  layanan yang selalu hidup dan dinyalakan ulang otomatis bila mati (systemd, Supervisor,
+  NSSM di Windows, atau Docker `restart: always`). Restart worker setiap deploy agar memakai
+  kode terbaru.
+- Cache: dengan beberapa worker server, pertimbangkan `CACHE_DRIVER=database`.
+- Jadwalkan harian (cron/Task Scheduler): `auth:prune-tokens` dan, jika memakai cache
+  database, `cache:prune`.
 
 ## Aturan arsitektur
 
