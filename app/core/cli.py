@@ -5,7 +5,7 @@ from typing import Annotated, NoReturn
 import typer
 from alembic.util import CommandError
 
-from . import mail, migrations
+from . import mail, migrations, queue
 from .config import settings
 from .discovery import iter_module_files
 from .generators import GeneratorError, make_module
@@ -170,7 +170,7 @@ def create_cli() -> typer.Typer:
             typer.echo(typer.style(f"[{label}] ", fg=color) + Path(script.path).stem)
 
     # Perintah dari komponen core lain
-    for register_core_commands in (mail.register_commands,):
+    for register_core_commands in (mail.register_commands, queue.register_commands):
         register_core_commands(cli)
 
     # Perintah tambahan dari modul: modules/<modul>/commands.py dengan fungsi register(cli)

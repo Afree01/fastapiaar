@@ -56,6 +56,13 @@ class Settings(BaseSettings):
     MAIL_FROM_NAME: str = ""  # kosong = APP_NAME
     MAIL_TEMPLATES_DIR: str = "app/templates/mail"
 
+    # Queue. Driver: "sync" (langsung dijalankan, tanpa worker) atau "database"
+    # (disimpan di tabel jobs, dijalankan oleh: python manage.py queue:work)
+    QUEUE_DRIVER: str = "sync"
+    # Job yang dipegang worker lebih lama dari ini dianggap macet dan dijalankan ulang.
+    # Harus lebih besar dari timeout task terlama.
+    QUEUE_RETRY_AFTER: int = 90
+
     # Pagination
     PAGINATION_PER_PAGE: int = 15
     PAGINATION_MAX_PER_PAGE: int = 100

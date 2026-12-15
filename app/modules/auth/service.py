@@ -16,6 +16,7 @@ from app.core.security import (
 from app.modules.user.models import User
 from app.modules.user.schemas import UserCreate
 from app.modules.user.service import UserService
+from app.modules.user.tasks import send_welcome_email
 
 from .models import RefreshToken
 from .repository import RefreshTokenRepository
@@ -32,7 +33,10 @@ class AuthService:
 
     async def register(self, data: RegisterRequest) -> User:
         # Registrasi publik selalu menjadi role "user"; admin dibuat lewat CLI atau admin lain.
-        return await self.users.create(UserCreate(**data.model_dump()))
+        user = await self.users.create(UserCreate(**data.model_dump()))
+        # Dispatch setelah commit (di dalam users.create), jadi worker pasti melihat user-nya.
+        await send_welcome_email.dispatch(user.id)
+        return user
 
     async def login(self, data: LoginRequest) -> TokenResponse:
         user = await self.users.repo.find_by_email(data.email)

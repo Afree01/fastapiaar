@@ -12,7 +12,9 @@ from app.core.mail import FakeMailer, MailError, Message, SmtpMailer, mail
 
 
 @pytest.fixture(autouse=True)
-def _restore_mail():
+def _real_mailer():
+    # conftest memalsukan mail di semua test; file ini justru menguji driver aslinya.
+    mail.restore()
     yield
     mail.restore()
 

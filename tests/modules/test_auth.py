@@ -22,6 +22,24 @@ def test_register(client):
     assert "password" not in body and "password_hash" not in body
 
 
+def test_register_sends_welcome_email(client, mail_fake):
+    client.post("/api/auth/register", json=REGISTER)
+
+    [message] = mail_fake.assert_sent(to="budi@example.com", subject="Selamat datang")
+    assert "Budi" in message.html
+
+
+def test_register_dispatches_welcome_email_job(client):
+    from app.core.queue import queue
+    from app.modules.user.tasks import send_welcome_email
+
+    fake = queue.fake()
+    user_id = client.post("/api/auth/register", json=REGISTER).json()["id"]
+
+    [job] = fake.assert_dispatched(send_welcome_email)
+    assert job.args == [user_id]
+
+
 def test_register_cannot_choose_role(client):
     response = client.post("/api/auth/register", json={**REGISTER, "role": "admin"})
     assert response.json()["role"] == "user"
