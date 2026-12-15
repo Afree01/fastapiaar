@@ -122,7 +122,7 @@ Jalankan dengan `python manage.py <perintah>`. Tambahkan `--help` untuk detail.
 | `migrate:status` | status setiap migration |
 | `key:generate [--force] [--show]` | buat `SECRET_KEY` di `.env` |
 | `user:create [--admin]` | buat user (password diminta tanpa ditampilkan) |
-| `auth:prune-tokens` | hapus refresh token kedaluwarsa/dicabut (cocok dijadwalkan harian) |
+| `auth:prune-tokens` | hapus refresh token kedaluwarsa/dicabut dan token reset password kedaluwarsa (cocok dijadwalkan harian) |
 | `mail:test <email>` | kirim email percobaan untuk mengecek konfigurasi mail |
 | `queue:work [--queue a,b] [--stop-when-empty] [--max-jobs N]` | jalankan worker queue |
 | `queue:failed` | daftar job yang gagal |
@@ -258,6 +258,10 @@ def register(cli: typer.Typer) -> None:
 | `SECRET_KEY` | *(kosong)* | **wajib**, min. 32 karakter; buat dengan `key:generate` |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `30` | masa berlaku access token |
 | `REFRESH_TOKEN_EXPIRE_DAYS` | `30` | masa berlaku sesi login |
+| `APP_URL` | `http://127.0.0.1:8000` | alamat publik aplikasi, untuk tautan di email |
+| `PASSWORD_RESET_URL` | *(kosong = halaman bawaan)* | tautan di email reset; wajib memuat `{token}` |
+| `PASSWORD_RESET_EXPIRE_MINUTES` | `60` | masa berlaku tautan reset |
+| `PASSWORD_RESET_THROTTLE_SECONDS` | `60` | jeda minimal antar email reset untuk akun yang sama |
 | `RATE_LIMIT_ENABLED` | `true` | aktif/nonaktifkan rate limiting |
 | `AUTH_RATE_LIMIT` | `5/minute` | batas login dan register per IP |
 | `CORS_ORIGINS` | *(kosong)* | origin frontend, pisahkan dengan koma |
@@ -297,9 +301,27 @@ Alur untuk client/frontend:
 
 Mencoba di `/docs`: login, salin `access_token`, klik **Authorize**, tempel token-nya.
 
-Melindungi endpoint. Di FastAPI, peran "route middleware" Laravel (`auth:sanctum`) dijalankan
-oleh **dependency**, bukan middleware. Dependency bisa memberikan objek `user` ke endpoint dan
-otomatis tampil (ikon gembok) di `/docs`:
+### Lupa password
+
+1. `POST /api/auth/forgot-password` dengan `{"email"}` → selalu **202** dengan pesan yang sama,
+   baik email terdaftar maupun tidak. Jika akunnya ada dan aktif, email berisi tautan dikirim.
+2. Tautan membuka halaman bawaan `/reset-password?token=...`. Pengguna mengisi password baru,
+   dan halaman itu memanggil `POST /api/auth/reset-password` dengan `{"token", "password"}`.
+3. Setelah berhasil, **semua sesi login user itu dicabut**; login lagi dengan password baru.
+
+Punya frontend sendiri? Arahkan tautan di email ke sana, lalu panggil endpoint di langkah 2:
+
+```ini
+PASSWORD_RESET_URL=https://app.example.com/reset-password?token={token}
+```
+
+Pastikan `APP_URL` berisi alamat publik aplikasi (dipakai untuk tautan halaman bawaan).
+
+### Melindungi endpoint
+
+Di FastAPI, peran "route middleware" Laravel (`auth:sanctum`) dijalankan oleh **dependency**,
+bukan middleware. Dependency bisa memberikan objek `user` ke endpoint dan otomatis tampil
+(ikon gembok) di `/docs`:
 
 ```python
 from app.modules.auth.dependencies import (
@@ -331,6 +353,14 @@ Catatan keamanan:
 - Registrasi publik selalu menghasilkan role `user`. Admin dibuat lewat `user:create --admin`
   atau oleh admin lain di `/api/users`.
 - Mengganti `SECRET_KEY` membuat semua access token tidak berlaku.
+- Token reset password: acak, disimpan sebagai hash, **sekali pakai**, berlaku
+  `PASSWORD_RESET_EXPIRE_MINUTES` (60 menit), dan hanya tautan terbaru yang berlaku. Permintaan
+  berulang untuk akun yang sama dalam `PASSWORD_RESET_THROTTLE_SECONDS` (60 detik) tidak
+  mengirim email baru, supaya fitur ini tidak bisa dipakai membanjiri kotak masuk orang lain.
+- Halaman reset menghapus token dari address bar dan dikirim dengan `Cache-Control: no-store`,
+  `Referrer-Policy: no-referrer`.
+- Dengan `QUEUE_DRIVER=database`, tautan reset ikut tersimpan di tabel `jobs` sampai email
+  terkirim; jaga akses ke database seperti menjaga data sensitif lainnya.
 
 ## Format response
 
@@ -707,6 +737,7 @@ def test_register_sends_welcome_email(client, mail_fake):
 ## Menjalankan di production
 
 - Set `APP_ENV=production` dan **`APP_DEBUG=false`**.
+- Isi `APP_URL` dengan alamat publik (`https://...`) agar tautan di email benar.
 - Isi `SECRET_KEY` yang berbeda dari lingkungan development.
 - Isi `CORS_ORIGINS` hanya dengan domain frontend yang sah.
 - Jalankan migration sebelum aplikasi baru dinyalakan: `python manage.py migrate`.

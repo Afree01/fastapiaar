@@ -6,21 +6,26 @@ import typer
 
 from app.core.database import SessionLocal, engine
 
-from .repository import RefreshTokenRepository
+from .repository import PasswordResetTokenRepository, RefreshTokenRepository
 
 
 def register(cli: typer.Typer) -> None:
     @cli.command("auth:prune-tokens")
     def prune_tokens():
-        """Hapus refresh token yang sudah kedaluwarsa atau dicabut."""
+        """Hapus refresh token kedaluwarsa/dicabut dan token reset password kedaluwarsa."""
 
-        async def run() -> int:
+        async def run() -> tuple[int, int]:
             try:
                 async with SessionLocal() as db:
-                    count = await RefreshTokenRepository(db).delete_unusable()
+                    refresh = await RefreshTokenRepository(db).delete_unusable()
+                    resets = await PasswordResetTokenRepository(db).delete_expired()
                     await db.commit()
-                    return count
+                    return refresh, resets
             finally:
                 await engine.dispose()
 
-        typer.secho(f"{asyncio.run(run())} refresh token dihapus.", fg=typer.colors.GREEN)
+        refresh, resets = asyncio.run(run())
+        typer.secho(
+            f"{refresh} refresh token dan {resets} token reset password dihapus.",
+            fg=typer.colors.GREEN,
+        )

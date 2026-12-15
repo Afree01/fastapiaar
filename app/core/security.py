@@ -93,8 +93,13 @@ def decode_access_token(token: str) -> dict[str, Any]:
 # ------------------------------------------------------------- Refresh token
 
 
+def generate_token(nbytes: int = 32) -> str:
+    """Token acak yang aman untuk URL (mis. reset password)."""
+    return secrets.token_urlsafe(nbytes)
+
+
 def generate_refresh_token() -> str:
-    return secrets.token_urlsafe(48)
+    return generate_token(48)
 
 
 def hash_token(token: str) -> str:

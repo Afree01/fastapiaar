@@ -25,3 +25,16 @@ class TokenResponse(BaseModel):
     refresh_token: str
     token_type: Literal["bearer"] = "bearer"
     expires_in: int  # masa berlaku access token, dalam detik
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str
+    password: Password
+
+
+class MessageResponse(BaseModel):
+    message: str

@@ -5,7 +5,15 @@ from app.core.rate_limit import rate_limit
 from app.modules.user.schemas import UserRead
 
 from .dependencies import CurrentUser
-from .schemas import LoginRequest, RefreshRequest, RegisterRequest, TokenResponse
+from .schemas import (
+    ForgotPasswordRequest,
+    LoginRequest,
+    MessageResponse,
+    RefreshRequest,
+    RegisterRequest,
+    ResetPasswordRequest,
+    TokenResponse,
+)
 from .service import AuthServiceDep
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
@@ -37,6 +45,26 @@ async def refresh(data: RefreshRequest, service: AuthServiceDep):
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 async def logout(data: RefreshRequest, service: AuthServiceDep) -> None:
     await service.logout(data.refresh_token)
+
+
+@router.post(
+    "/forgot-password",
+    response_model=MessageResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=throttle,
+)
+async def forgot_password(data: ForgotPasswordRequest, service: AuthServiceDep):
+    await service.forgot_password(data.email)
+    # Jawaban sama untuk email terdaftar maupun tidak.
+    return {
+        "message": "Jika email terdaftar, tautan reset password telah dikirim ke email tersebut."
+    }
+
+
+@router.post("/reset-password", response_model=MessageResponse, dependencies=throttle)
+async def reset_password(data: ResetPasswordRequest, service: AuthServiceDep):
+    await service.reset_password(data)
+    return {"message": "Password berhasil diubah. Silakan login dengan password baru."}
 
 
 @router.get("/me", response_model=UserRead)

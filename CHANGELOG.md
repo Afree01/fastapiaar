@@ -14,6 +14,17 @@ semuanya akan ditandai **Perlu tindakan** di bawah.
 
 ## [Belum dirilis]
 
+### Ditambahkan
+
+- **Lupa password**: `POST /api/auth/forgot-password` dan `POST /api/auth/reset-password`,
+  email reset lewat queue, dan halaman bawaan `/reset-password`. Token acak sekali pakai
+  (disimpan sebagai hash, berlaku 60 menit), tidak membocorkan email terdaftar, jeda antar
+  email per akun, dan semua sesi login dicabut setelah reset. `auth:prune-tokens` ikut
+  menghapus token reset kedaluwarsa. Konfigurasi baru: `APP_URL`, `PASSWORD_RESET_URL`,
+  `PASSWORD_RESET_EXPIRE_MINUTES`, `PASSWORD_RESET_THROTTLE_SECONDS`.
+
+**Perlu tindakan:** jalankan `python manage.py migrate` (tabel baru `password_reset_tokens`).
+
 ## [0.2.0] - 2026-12-15
 
 Halaman web dan Markdown: framework kini bisa menyajikan halaman HTML dan situs

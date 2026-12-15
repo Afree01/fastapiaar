@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     APP_NAME: str = "FastAPI AAR"
     APP_ENV: str = "local"
     APP_DEBUG: bool = True
+    # Alamat publik aplikasi, dipakai untuk membuat tautan di email.
+    APP_URL: str = "http://127.0.0.1:8000"
     API_PREFIX: str = "/api"
 
     # Struktur proyek (dipakai framework, jadi tidak di-hardcode di core)
@@ -39,6 +41,12 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     REFRESH_TOKEN_EXPIRE_DAYS: int = 30
+
+    # Lupa password. PASSWORD_RESET_URL kosong = halaman bawaan {APP_URL}/reset-password.
+    # Isi untuk frontend sendiri, wajib memuat {token}, mis. https://app.example.com/reset?token={token}
+    PASSWORD_RESET_URL: str = ""
+    PASSWORD_RESET_EXPIRE_MINUTES: int = 60
+    PASSWORD_RESET_THROTTLE_SECONDS: int = 60  # jeda minimal antar email reset per akun
 
     # Rate limiting. Format: "<jumlah>/<second|minute|hour|day>"
     RATE_LIMIT_ENABLED: bool = True
@@ -80,6 +88,13 @@ class Settings(BaseSettings):
     # Database
     DATABASE_URL: str = "sqlite+aiosqlite:///./database.db"
     DB_ECHO: bool = False
+
+    @field_validator("PASSWORD_RESET_URL")
+    @classmethod
+    def _check_reset_url(cls, value: str) -> str:
+        if value and "{token}" not in value:
+            raise ValueError("PASSWORD_RESET_URL harus memuat {token}")
+        return value
 
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod

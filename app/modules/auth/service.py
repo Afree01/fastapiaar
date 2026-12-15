@@ -1,14 +1,17 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.database import DBSession
-from app.core.exceptions import ForbiddenError, UnauthorizedError
+from app.core.exceptions import BadRequestError, ForbiddenError, UnauthorizedError
 from app.core.security import (
     create_access_token,
     generate_refresh_token,
+    generate_token,
+    hash_password,
     hash_token,
     refresh_token_expiry,
     verify_password,
@@ -18,11 +21,13 @@ from app.modules.user.schemas import UserCreate
 from app.modules.user.service import UserService
 from app.modules.user.tasks import send_welcome_email
 
-from .models import RefreshToken
-from .repository import RefreshTokenRepository
-from .schemas import LoginRequest, RegisterRequest, TokenResponse
+from .models import PasswordResetToken, RefreshToken
+from .repository import PasswordResetTokenRepository, RefreshTokenRepository
+from .schemas import LoginRequest, RegisterRequest, ResetPasswordRequest, TokenResponse
+from .tasks import send_password_reset_email
 
 INVALID_REFRESH_TOKEN = "Refresh token tidak valid"
+INVALID_RESET_TOKEN = "Tautan reset password tidak valid atau sudah kedaluwarsa"
 
 
 class AuthService:
@@ -30,6 +35,7 @@ class AuthService:
         self.db = db
         self.users = UserService(db)
         self.tokens = RefreshTokenRepository(db)
+        self.resets = PasswordResetTokenRepository(db)
 
     async def register(self, data: RegisterRequest) -> User:
         # Registrasi publik selalu menjadi role "user"; admin dibuat lewat CLI atau admin lain.
@@ -78,6 +84,51 @@ class AuthService:
         if token is not None and token.revoked_at is None:
             token.revoked_at = datetime.now(UTC)
             await self.db.commit()
+
+    async def forgot_password(self, email: str) -> None:
+        """Kirim email reset password jika akunnya ada dan aktif.
+
+        Tidak pernah memberi tahu apakah email terdaftar: pemanggil selalu mendapat jawaban
+        yang sama, supaya endpoint ini tidak bisa dipakai untuk menebak email pengguna.
+        """
+        user = await self.users.repo.find_by_email(email)
+        if user is None or not user.is_active:
+            return
+
+        now = datetime.now(UTC)
+        latest = await self.resets.latest_for_user(user.id)
+        throttle = timedelta(seconds=settings.PASSWORD_RESET_THROTTLE_SECONDS)
+        if latest is not None and latest.created_at > now - throttle:
+            return  # email reset baru saja dikirim; cegah banjir email ke korban
+
+        # Hanya tautan terbaru yang berlaku.
+        await self.resets.delete_for_user(user.id)
+        raw_token = generate_token()
+        self.db.add(
+            PasswordResetToken(
+                user_id=user.id,
+                token_hash=hash_token(raw_token),
+                expires_at=now + timedelta(minutes=settings.PASSWORD_RESET_EXPIRE_MINUTES),
+            )
+        )
+        await self.db.commit()
+        await send_password_reset_email.dispatch(user.id, raw_token)
+
+    async def reset_password(self, data: ResetPasswordRequest) -> None:
+        token = await self.resets.find_by_hash(hash_token(data.token))
+        if token is None or token.expires_at <= datetime.now(UTC):
+            raise BadRequestError(INVALID_RESET_TOKEN)
+
+        user = await self.users.repo.find(token.user_id)
+        if user is None or not user.is_active:
+            raise BadRequestError(INVALID_RESET_TOKEN)
+
+        user.password_hash = hash_password(data.password)
+        # Token sekali pakai, dan semua sesi lama dicabut: siapa pun yang mungkin memegang
+        # sesi atau tautan lama harus login ulang dengan password baru.
+        await self.resets.delete_for_user(user.id)
+        await self.tokens.revoke_all_for_user(user.id)
+        await self.db.commit()
 
     async def _issue_tokens(self, user: User) -> TokenResponse:
         access_token, expires_in = create_access_token(user.id)
