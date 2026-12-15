@@ -1,11 +1,11 @@
-from fastapi import APIRouter, status
+from fastapi import ${fastapi_imports}
 
-from ${core}.pagination import Page, PageParamsDep
+${project_imports}
 
 from .schemas import ${class_name}Create, ${class_name}Read, ${class_name}Update
 from .service import ${class_name}ServiceDep
 
-router = APIRouter(prefix="/${url}", tags=["${title}"])
+${router}
 
 
 @router.get("", response_model=Page[${class_name}Read])

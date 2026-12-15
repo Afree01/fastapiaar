@@ -2,8 +2,10 @@
 make:module -> make:migration -> migrate -> endpoint bekerja -> migrate:rollback.
 """
 
+import subprocess
 import sys
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
@@ -17,6 +19,7 @@ from app.core.config import settings
 from app.core.database import Base, get_db
 from app.core.discovery import register_routers
 from app.core.exceptions import register_exception_handlers
+from app.modules.auth.dependencies import require_login
 
 PKG = "tmp_project_modules"
 runner = CliRunner()
@@ -55,6 +58,7 @@ def test_full_flow(project):
     for name in ["__init__", "models", "schemas", "repository", "service", "router"]:
         assert (module_dir / f"{name}.py").exists()
     assert "/api/order-items" in result.output
+    assert "wajib login" in result.output
 
     # Tidak boleh menimpa modul yang sudah ada
     result = run("make:module", "order_item")
@@ -108,6 +112,11 @@ def test_full_flow(project):
     with TestClient(app) as client:
         url = "/api/order-items"
 
+        # Default: wajib login
+        assert client.get(url).status_code == 401
+        assert client.post(url, json={}).status_code == 401
+        app.dependency_overrides[require_login] = lambda: None  # anggap sudah login
+
         # store
         created = client.post(url, json={})
         assert created.status_code == 201
@@ -145,3 +154,54 @@ def test_full_flow(project):
     assert "Rolled back" in result.output
     assert "Pending" in run("migrate:status").output
     assert "Tidak ada migration untuk di-rollback" in run("migrate:rollback").output
+
+
+def _router_code(project, module: str) -> str:
+    return (project / PKG / module / "router.py").read_text()
+
+
+def test_public_module_has_no_auth(project):
+    result = run("make:module", "tag", "--public")
+
+    assert result.exit_code == 0, result.output
+    assert "PUBLIK" in result.output
+    code = _router_code(project, "tag")
+    assert "dependencies" not in code
+    assert "require_login" not in code
+
+
+def test_empty_setting_generates_public_modules(project, monkeypatch):
+    monkeypatch.setattr(settings, "MODULE_AUTH_DEPENDENCY", "")
+
+    result = run("make:module", "tag")
+
+    assert "PUBLIK" in result.output
+    assert "dependencies" not in _router_code(project, "tag")
+
+
+@pytest.mark.parametrize(
+    "value", ["tanpa_titik_dua", "app.modules.auth.dependencies:tidak_ada", "paket.ngawur:nama"]
+)
+def test_invalid_setting_fails_without_creating_files(project, monkeypatch, value):
+    monkeypatch.setattr(settings, "MODULE_AUTH_DEPENDENCY", value)
+
+    result = run("make:module", "tag")
+
+    assert result.exit_code == 1
+    assert "MODULE_AUTH_DEPENDENCY" in result.output
+    assert not (project / PKG / "tag").exists()
+
+
+@pytest.mark.parametrize("extra", [[], ["--public"]])
+def test_generated_code_passes_ruff(project, extra):
+    run("make:module", "OrderItem", *extra)
+    module_dir = str(project / PKG / "order_item")
+    config = str(Path(__file__).parents[2] / "pyproject.toml")
+
+    for args in (["check"], ["format", "--check"]):
+        completed = subprocess.run(
+            [sys.executable, "-m", "ruff", *args, "--config", config, module_dir],
+            capture_output=True,
+            text=True,
+        )
+        assert completed.returncode == 0, completed.stdout + completed.stderr

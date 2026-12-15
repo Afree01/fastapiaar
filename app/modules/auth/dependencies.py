@@ -38,6 +38,9 @@ async def get_current_user(token: BearerToken, db: DBSession) -> User:
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
+# Untuk dipasang di router: APIRouter(dependencies=[Depends(require_login)])
+require_login = get_current_user
+
 
 def require_role(*roles: Role) -> Callable[[User], Awaitable[User]]:
     async def checker(user: CurrentUser) -> User:

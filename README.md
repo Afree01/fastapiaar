@@ -93,7 +93,7 @@ Jalankan dengan `python manage.py <perintah>`. Tambahkan `--help` untuk detail.
 | Perintah | Fungsi |
 |---|---|
 | `serve [--port 8000] [--reload/--no-reload]` | jalankan server (auto-reload mengikuti `APP_DEBUG`) |
-| `make:module <nama> [--plural <jamak>]` | buat modul baru dengan CRUD lengkap |
+| `make:module <nama> [--plural <jamak>] [--public]` | buat modul baru dengan CRUD lengkap (default wajib login) |
 | `make:migration "<deskripsi>" [--empty]` | buat migration dari perubahan model |
 | `migrate` | jalankan migration yang belum dijalankan |
 | `migrate:rollback [--step N]` | batalkan migration terakhir |
@@ -119,6 +119,22 @@ Perintah ini membuat `app/modules/product/` dengan endpoint:
 | POST | `/api/products` | tambah |
 | PATCH | `/api/products/{id}` | ubah sebagian |
 | DELETE | `/api/products/{id}` | hapus |
+
+**Semua endpoint modul baru wajib login secara default** (aman secara default: lupa
+membuka akses lebih mudah ketahuan daripada lupa menutupnya). Di `router.py` hasil generate:
+
+```python
+router = APIRouter(
+    prefix="/products",
+    tags=["Products"],
+    dependencies=[Depends(require_login)],
+)
+```
+
+- Khusus admin: ganti `require_login` dengan `require_admin`.
+- Modul publik: buat dengan `make:module product --public`, atau hapus baris `dependencies`.
+- Campuran (mis. daftar publik, tambah/ubah wajib login): buat dengan `--public`, lalu pasang
+  `CurrentUser`/`AdminUser` di endpoint yang perlu dilindungi (lihat [Autentikasi](#autentikasi)).
 
 Lalu:
 
@@ -221,6 +237,7 @@ def register(cli: typer.Typer) -> None:
 | `PAGINATION_MAX_PER_PAGE` | `100` | batas maksimum `per_page` |
 | `DATABASE_URL` | SQLite `./database.db` | lihat contoh di `.env.example` |
 | `DB_ECHO` | `false` | tampilkan query SQL di log |
+| `MODULE_AUTH_DEPENDENCY` | `app.modules.auth.dependencies:require_login` | proteksi yang dipasang `make:module`; kosongkan agar modul baru publik |
 
 Untuk PostgreSQL atau MySQL, pasang driver async-nya (`pip install asyncpg` atau
 `pip install aiomysql`) lalu ganti `DATABASE_URL`.
@@ -238,10 +255,21 @@ Alur untuk client/frontend:
 
 Mencoba di `/docs`: login, salin `access_token`, klik **Authorize**, tempel token-nya.
 
-Melindungi endpoint:
+Melindungi endpoint. Di FastAPI, peran "route middleware" Laravel (`auth:sanctum`) dijalankan
+oleh **dependency**, bukan middleware. Dependency bisa memberikan objek `user` ke endpoint dan
+otomatis tampil (ikon gembok) di `/docs`:
 
 ```python
-from app.modules.auth.dependencies import AdminUser, CurrentUser, require_admin, require_role
+from app.modules.auth.dependencies import (
+    AdminUser,
+    CurrentUser,
+    require_admin,
+    require_login,
+    require_role,
+)
+
+router = APIRouter(dependencies=[Depends(require_login)])  # seluruh router wajib login
+router = APIRouter(dependencies=[Depends(require_admin)])  # seluruh router khusus admin
 
 
 @router.get("/orders")
@@ -250,9 +278,6 @@ async def my_orders(user: CurrentUser): ...  # wajib login
 
 @router.delete("/{id}")
 async def destroy(id: int, admin: AdminUser): ...  # wajib admin
-
-
-router = APIRouter(dependencies=[Depends(require_admin)])  # seluruh router khusus admin
 ```
 
 Catatan keamanan:

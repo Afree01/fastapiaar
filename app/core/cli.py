@@ -61,18 +61,23 @@ def create_cli() -> typer.Typer:
             str | None,
             typer.Option(help="Bentuk jamak manual, jika aturan otomatis kurang tepat"),
         ] = None,
+        public: Annotated[
+            bool, typer.Option(help="Endpoint bisa diakses tanpa login (default: wajib login)")
+        ] = False,
     ):
         """Buat modul baru: router, schemas, models, service, repository."""
         try:
             names = ModuleNames.from_input(name, plural)
-            created = make_module(names)
+            created = make_module(names, public=public)
         except (InvalidNameError, GeneratorError) as exc:
             _fail(str(exc))
 
+        protected = not public and bool(settings.MODULE_AUTH_DEPENDENCY.strip())
         typer.secho(f"Modul '{names.module}' dibuat:", fg=typer.colors.GREEN)
         for path in created:
             typer.echo(f"  {_rel(path)}")
         typer.echo(f"\nEndpoint : {settings.API_PREFIX}/{names.url}")
+        typer.echo(f"Akses    : {'wajib login' if protected else 'PUBLIK (tanpa login)'}")
         typer.echo(f"Tabel    : {names.table}")
         typer.echo(
             f'\nLangkah berikutnya: python manage.py make:migration "create {names.table} table"'

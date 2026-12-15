@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     MODULES_PACKAGE: str = "app.modules"
     MIGRATIONS_DIR: str = "migrations"
 
+    # Dependency yang dipasang di router hasil make:module ("modul:nama").
+    # Kosongkan agar modul baru dibuat tanpa proteksi login.
+    MODULE_AUTH_DEPENDENCY: str = "app.modules.auth.dependencies:require_login"
+
     # Keamanan. SECRET_KEY wajib diisi: python manage.py key:generate
     SECRET_KEY: str = ""
     JWT_ALGORITHM: str = "HS256"
