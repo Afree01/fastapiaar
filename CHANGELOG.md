@@ -26,6 +26,9 @@ semuanya akan ditandai **Perlu tindakan** di bawah.
   `.md` (front matter, judul, daftar isi, aman dari path traversal, cache otomatis), dan
   `list_markdown_pages()` untuk menu navigasi. Mendukung tabel dan coretan; HTML mentah
   di-escape secara default. Dependensi baru: `markdown-it-py`, `mdit-py-plugins`.
+- Navigasi situs Markdown: `group_markdown_pages()` (menu per `group` di front matter) dan
+  `adjacent_markdown_pages()` (tombol sebelumnya/berikutnya).
+- Block `main_class` di layout dasar untuk halaman dengan tata letak sendiri.
 
 ## [0.1.0] - 2026-12-15
 

@@ -7,6 +7,10 @@ from markupsafe import Markup
 from app.core.exceptions import NotFoundError
 from app.core.markdown import (
     Heading,
+    MarkdownPage,
+    PageGroup,
+    adjacent_markdown_pages,
+    group_markdown_pages,
     list_markdown_pages,
     load_markdown,
     load_markdown_page,
@@ -171,3 +175,54 @@ def test_markdown_template_filter(tmp_path):
     html = templates.env.get_template("post.html").render(body="**Hai** <i>x</i>")
 
     assert html == "<article><p><strong>Hai</strong> &lt;i&gt;x&lt;/i&gt;</p>\n</article>"
+
+
+# --- Menu dan navigasi ----------------------------------------------------------------
+
+
+def _page(slug, group=None):
+    return MarkdownPage(slug=slug, title=slug.title(), meta={"group": group} if group else {})
+
+
+PAGES = [
+    _page("instalasi", "Memulai"),
+    _page("konfigurasi", "Memulai"),
+    _page("queue", "Fitur"),
+    _page("lain"),
+    _page("cli", "Memulai"),
+]
+
+
+def test_group_markdown_pages_keeps_order_and_merges_groups():
+    groups = group_markdown_pages(PAGES)
+
+    assert [g.name for g in groups] == ["Memulai", "Fitur", "Lainnya"]
+    assert groups[0] == PageGroup("Memulai", [PAGES[0], PAGES[1], PAGES[4]])
+    assert groups[2].pages == [PAGES[3]]
+
+
+def test_group_markdown_pages_custom_key_and_default():
+    pages = [MarkdownPage("a", "A", {"bagian": "X"}), MarkdownPage("b", "B", {})]
+    groups = group_markdown_pages(pages, key="bagian", default="Umum")
+    assert [g.name for g in groups] == ["X", "Umum"]
+
+
+@pytest.mark.parametrize(
+    ("slug", "expected"),
+    [
+        ("instalasi", (None, "konfigurasi")),
+        ("queue", ("konfigurasi", "lain")),
+        ("cli", ("lain", None)),
+        ("tidak-ada", (None, None)),
+    ],
+)
+def test_adjacent_markdown_pages(slug, expected):
+    previous, following = adjacent_markdown_pages(PAGES, slug)
+    assert (previous and previous.slug, following and following.slug) == expected
+
+
+def test_navigation_from_real_files(content):
+    pages = list_markdown_pages(content)
+    assert [g.name for g in group_markdown_pages(pages)] == ["Lainnya"]
+    previous, following = adjacent_markdown_pages(pages, "konfigurasi")
+    assert previous.slug == "instalasi" and following.slug == "index"

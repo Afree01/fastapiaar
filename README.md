@@ -444,7 +444,9 @@ async def page(request: Request, slug: str):
   (`docs/page.html` → `app/modules/docs/templates/page.html`). Jadi template modul bisa
   ditimpa tanpa mengubah modulnya.
 - Layout dasar ada di `app/templates/views/layouts/app.html`, dengan block `title`, `head`,
-  `nav`, `content`, `footer`, dan `scripts`.
+  `nav`, `main_class`, `content`, `footer`, dan `scripts`. `main_class` (default
+  `container`, lebar maksimal 960px) bisa diganti untuk halaman yang butuh tata letak lain,
+  misalnya `{% block main_class %}docs{% endblock %}`.
 - Di setiap template tersedia `app_name`, `app_env`, `request`, `url_for()`, dan
   `static("css/app.css")`. `static()` menambahkan `?v=...` sehingga browser otomatis memuat
   versi terbaru setelah file berubah.
@@ -480,6 +482,7 @@ content/docs/
 ```markdown
 ---
 title: Instalasi
+group: Memulai
 order: 1
 ---
 
@@ -493,7 +496,12 @@ Python 3.12 atau lebih baru.
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
-from app.core.markdown import list_markdown_pages, load_markdown_page
+from app.core.markdown import (
+    adjacent_markdown_pages,
+    group_markdown_pages,
+    list_markdown_pages,
+    load_markdown_page,
+)
 from app.core.views import view
 
 router = APIRouter(prefix="/panduan")
@@ -503,8 +511,18 @@ CONTENT = "content/docs"
 @router.get("/{slug:path}", response_class=HTMLResponse)
 async def page(request: Request, slug: str):
     doc = load_markdown_page(CONTENT, slug)  # halaman tidak ada → 404 HTML
-    pages = list_markdown_pages(CONTENT)  # untuk menu samping
-    return view(request, "guide/page.html", {"doc": doc, "pages": pages})
+    pages = list_markdown_pages(CONTENT)
+    previous, following = adjacent_markdown_pages(pages, slug)
+    return view(
+        request,
+        "guide/page.html",
+        {
+            "doc": doc,
+            "groups": group_markdown_pages(pages),  # menu per `group`
+            "previous": previous,
+            "next": following,
+        },
+    )
 ```
 
 ```jinja
@@ -515,12 +533,17 @@ async def page(request: Request, slug: str):
 
 {% block content %}
 <nav>
-  {% for p in pages %}<a href="/panduan/{{ p.slug }}">{{ p.title }}</a> {% endfor %}
+  {% for group in groups %}
+  <h2>{{ group.name }}</h2>
+  {% for p in group.pages %}<a href="/panduan/{{ p.slug }}">{{ p.title }}</a> {% endfor %}
+  {% endfor %}
 </nav>
 <article class="prose">
   <h1>{{ doc.title }}</h1>
   <ul>{% for h in doc.toc %}<li><a href="#{{ h.id }}">{{ h.text }}</a></li>{% endfor %}</ul>
   {{ doc.html }}
+  {% if previous %}<a href="/panduan/{{ previous.slug }}">← {{ previous.title }}</a>{% endif %}
+  {% if next %}<a href="/panduan/{{ next.slug }}">{{ next.title }} →</a>{% endif %}
 </article>
 {% endblock %}
 ```
@@ -530,6 +553,9 @@ async def page(request: Request, slug: str):
   untuk daftar isi.
 - `list_markdown_pages()` mengurutkan halaman menurut `order`, lalu nama file. File yang
   diawali `_` (misalnya `_draft.md`) tidak ditampilkan.
+- `group_markdown_pages()` mengelompokkan halaman menurut `group` di front matter (halaman
+  tanpa `group` masuk "Lainnya"); urutan grup mengikuti halaman pertamanya.
+  `adjacent_markdown_pages()` memberi halaman sebelum dan sesudahnya.
 - Didukung: CommonMark, tabel, `~~coret~~`, dan blok kode (` ```python `) dengan class
   `language-python`, sehingga bisa diwarnai dengan highlight.js atau Prism.
 - `load_markdown_page()` menolak slug seperti `../../.env`, jadi URL tidak bisa membaca file

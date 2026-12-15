@@ -11,6 +11,10 @@ Untuk situs dokumentasi atau blog dari folder berisi file `.md`:
     doc = load_markdown_page("content/docs", slug)   # NotFoundError jika tidak ada
     doc.title, doc.html, doc.toc, doc.meta
 
+    pages = list_markdown_pages("content/docs")      # urut menurut `order`
+    group_markdown_pages(pages)                      # menu per `group`
+    adjacent_markdown_pages(pages, slug)             # (sebelumnya, berikutnya)
+
 File boleh diawali front matter sederhana:
 
     ---
@@ -182,3 +186,37 @@ def list_markdown_pages(directory: str | Path) -> list[MarkdownPage]:
         return order, page.slug
 
     return sorted(pages, key=sort_key)
+
+
+@dataclass(frozen=True)
+class PageGroup:
+    name: str
+    pages: list[MarkdownPage]
+
+
+def group_markdown_pages(
+    pages: list[MarkdownPage], *, key: str = "group", default: str = "Lainnya"
+) -> list[PageGroup]:
+    """Kelompokkan halaman menurut `key` di front matter (default `group`), untuk menu.
+
+    Urutan grup mengikuti halaman pertamanya, dan urutan halaman tidak berubah, jadi atur
+    urutan lewat `order`. Halaman dari grup yang sama tetap digabung meskipun tidak
+    berurutan.
+    """
+    groups: dict[str, list[MarkdownPage]] = {}
+    for page in pages:
+        groups.setdefault(page.meta.get(key) or default, []).append(page)
+    return [PageGroup(name, items) for name, items in groups.items()]
+
+
+def adjacent_markdown_pages(
+    pages: list[MarkdownPage], slug: str
+) -> tuple[MarkdownPage | None, MarkdownPage | None]:
+    """Halaman sebelum dan sesudah `slug`, untuk tombol Sebelumnya/Berikutnya."""
+    slugs = [page.slug for page in pages]
+    if slug not in slugs:
+        return None, None
+    i = slugs.index(slug)
+    previous = pages[i - 1] if i > 0 else None
+    following = pages[i + 1] if i + 1 < len(pages) else None
+    return previous, following

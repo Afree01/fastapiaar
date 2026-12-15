@@ -228,3 +228,14 @@ def test_broken_error_template_falls_back_to_json(error_app):
 
     assert response.status_code == 404
     assert response.json() == {"detail": "Artikel tidak ditemukan"}
+
+
+def test_layout_main_class_block():
+    env = views.get_templates().env
+    default = env.from_string('{% extends "layouts/app.html" %}').render()
+    custom = env.from_string(
+        '{% extends "layouts/app.html" %}{% block main_class %}docs{% endblock %}'
+    ).render()
+
+    assert '<main class="container">' in default
+    assert '<main class="docs">' in custom
