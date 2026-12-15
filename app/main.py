@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from app.core.config import settings
 from app.core.database import engine
 from app.core.discovery import register_routers
+from app.core.exceptions import register_exception_handlers
 
 
 @asynccontextmanager
@@ -20,6 +21,7 @@ def create_app() -> FastAPI:
         debug=settings.APP_DEBUG,
         lifespan=lifespan,
     )
+    register_exception_handlers(app)
     register_routers(app, settings.MODULES_PACKAGE, prefix=settings.API_PREFIX)
     return app
 

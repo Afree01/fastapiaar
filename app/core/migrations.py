@@ -15,6 +15,7 @@ from alembic.script import Script, ScriptDirectory
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection, make_url
 from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.types import TypeDecorator
 
 from .config import settings
 from .database import Base
@@ -120,11 +121,23 @@ def _skip_empty(ctx, revision, directives) -> None:
         directives[:] = []
 
 
+def _render_item(type_: str, obj, autogen_context) -> str | bool:
+    """Tulis tipe kustom (TypeDecorator) sebagai tipe SQLAlchemy dasarnya.
+
+    Contoh: UTCDateTime -> sa.DateTime(timezone=True). File migration jadi tidak
+    bergantung pada core, dan tetap valid kalau core dipindah menjadi package.
+    """
+    if type_ == "type" and isinstance(obj, TypeDecorator):
+        return f"sa.{obj.impl_instance!r}"
+    return False
+
+
 def _configure(**kwargs) -> None:
     context.configure(
         target_metadata=Base.metadata,
         render_as_batch=_is_sqlite(),  # SQLite tidak mendukung sebagian besar ALTER TABLE
         compare_type=True,
+        render_item=_render_item,
         process_revision_directives=_skip_empty,
         **kwargs,
     )

@@ -23,6 +23,10 @@ class Settings(BaseSettings):
     MODULES_PACKAGE: str = "app.modules"
     MIGRATIONS_DIR: str = "migrations"
 
+    # Pagination
+    PAGINATION_PER_PAGE: int = 15
+    PAGINATION_MAX_PER_PAGE: int = 100
+
     # Database
     DATABASE_URL: str = "sqlite+aiosqlite:///./database.db"
     DB_ECHO: bool = False

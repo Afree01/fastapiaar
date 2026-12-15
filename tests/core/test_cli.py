@@ -3,6 +3,7 @@ make:module -> make:migration -> migrate -> endpoint bekerja -> migrate:rollback
 """
 
 import sys
+from datetime import datetime, timedelta
 
 import pytest
 from fastapi import FastAPI
@@ -15,6 +16,7 @@ from app.core.cli import create_cli
 from app.core.config import settings
 from app.core.database import Base, get_db
 from app.core.discovery import register_routers
+from app.core.exceptions import register_exception_handlers
 
 PKG = "tmp_project_modules"
 runner = CliRunner()
@@ -65,7 +67,11 @@ def test_full_flow(project):
     versions = list((project / "migrations" / "versions").glob("*.py"))
     assert len(versions) == 1
     assert versions[0].name.endswith("_create_order_items_table.py")
-    assert "create_table" in versions[0].read_text()
+    migration_code = versions[0].read_text()
+    assert "create_table" in migration_code
+    # Tipe kustom ditulis sebagai tipe SQLAlchemy biasa, tanpa bergantung pada core
+    assert "sa.DateTime(timezone=True)" in migration_code
+    assert "app.core" not in migration_code
 
     # Masih ada migration pending -> ditolak dengan pesan jelas
     result = run("make:migration", "too early")
@@ -95,16 +101,43 @@ def test_full_flow(project):
             yield session
 
     app = FastAPI()
+    register_exception_handlers(app)
     assert register_routers(app, PKG, prefix="/api") == ["order_item"]
     app.dependency_overrides[get_db] = override_get_db
 
     with TestClient(app) as client:
-        created = client.post("/api/order-items", json={})
+        url = "/api/order-items"
+
+        # store
+        created = client.post(url, json={})
         assert created.status_code == 201
-        assert created.json() == {"id": 1}
-        assert client.get("/api/order-items").json() == [{"id": 1}]
-        assert client.get("/api/order-items/1").json() == {"id": 1}
-        assert client.get("/api/order-items/99").status_code == 404
+        body = created.json()
+        assert body["id"] == 1
+        assert body["created_at"] == body["updated_at"]
+        assert datetime.fromisoformat(body["created_at"]).utcoffset() == timedelta(0)
+        client.post(url, json={})
+        client.post(url, json={})
+
+        # index + pagination
+        page1 = client.get(url, params={"per_page": 2}).json()
+        assert [item["id"] for item in page1["data"]] == [1, 2]
+        assert page1["meta"] == {"page": 1, "per_page": 2, "total": 3, "last_page": 2}
+        page2 = client.get(url, params={"page": 2, "per_page": 2}).json()
+        assert [item["id"] for item in page2["data"]] == [3]
+        assert client.get(url, params={"per_page": 1000}).status_code == 422
+        assert client.get(url, params={"page": 0}).status_code == 422
+
+        # show, update, destroy
+        assert client.get(f"{url}/1").json()["id"] == 1
+        assert client.patch(f"{url}/1", json={}).status_code == 200
+        assert client.delete(f"{url}/1").status_code == 204
+
+        missing = client.get(f"{url}/1")
+        assert missing.status_code == 404
+        assert missing.json() == {"detail": "OrderItem tidak ditemukan"}
+        assert client.patch(f"{url}/99", json={}).status_code == 404
+        assert client.delete(f"{url}/99").status_code == 404
+        assert client.get(url).json()["meta"]["total"] == 2
 
     # rollback
     result = run("migrate:rollback")
