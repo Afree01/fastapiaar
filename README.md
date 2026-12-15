@@ -317,6 +317,20 @@ PASSWORD_RESET_URL=https://app.example.com/reset-password?token={token}
 
 Pastikan `APP_URL` berisi alamat publik aplikasi (dipakai untuk tautan halaman bawaan).
 
+### Ganti password
+
+`POST /api/auth/change-password` (wajib login) dengan `{"current_password", "password"}`:
+
+- Password lama wajib benar (400 `Password saat ini salah` jika keliru), dan password baru
+  harus berbeda.
+- Response berisi pasangan token **baru**: perangkat ini tetap login, simpan token barunya.
+  Semua perangkat lain dikeluarkan.
+- Pemilik akun menerima email pemberitahuan. Email yang sama juga dikirim setelah reset lewat
+  lupa password.
+- Access token perangkat lain yang sudah terlanjur dikeluarkan tetap berlaku sampai
+  kedaluwarsa (paling lama `ACCESS_TOKEN_EXPIRE_MINUTES`), karena access token tidak dicek ke
+  database. Refresh token-nya langsung tidak berlaku.
+
 ### Melindungi endpoint
 
 Di FastAPI, peran "route middleware" Laravel (`auth:sanctum`) dijalankan oleh **dependency**,
@@ -350,6 +364,8 @@ Catatan keamanan:
 - Login gagal selalu menjawab "Email atau password salah" dengan waktu respons yang sama,
   sehingga tidak bisa dipakai untuk menebak email terdaftar.
 - Jika refresh token yang sudah dipakai dipakai lagi (tanda dicuri), semua sesi user itu dicabut.
+  Sesi yang diakhiri karena ganti/reset password dihapus, sehingga perangkat lama yang mencoba
+  refresh hanya ditolak dan tidak ikut mengeluarkan sesi baru.
 - Registrasi publik selalu menghasilkan role `user`. Admin dibuat lewat `user:create --admin`
   atau oleh admin lain di `/api/users`.
 - Mengganti `SECRET_KEY` membuat semua access token tidak berlaku.

@@ -137,8 +137,9 @@ def token(client, user, mail_fake):
     return token_from(mail_fake.sent[0])
 
 
-def test_reset_password_changes_password(client, token):
+def test_reset_password_changes_password(client, token, mail_fake):
     response = reset(client, token)
+    mail_fake.assert_sent(to=EMAIL, subject="Anda telah diubah")
 
     assert response.status_code == 200
     assert "Password berhasil diubah" in response.json()["message"]
@@ -241,3 +242,16 @@ def test_delete_expired_reset_tokens(client, user, mail_fake, monkeypatch):
 
     assert deleted == 1
     assert count_reset_tokens() == 0
+
+
+def test_old_device_refreshing_does_not_log_out_after_reset(client, user, mail_fake):
+    laptop = login(client, EMAIL)
+    forgot(client)
+    assert reset(client, token_from(mail_fake.sent[0])).status_code == 200
+    phone = login(client, EMAIL, NEW_PASSWORD)
+
+    stale = client.post("/api/auth/refresh", json={"refresh_token": laptop["refresh_token"]})
+    assert stale.status_code == 401
+
+    response = client.post("/api/auth/refresh", json={"refresh_token": phone["refresh_token"]})
+    assert response.status_code == 200

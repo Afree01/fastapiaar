@@ -6,6 +6,7 @@ from app.modules.user.schemas import UserRead
 
 from .dependencies import CurrentUser
 from .schemas import (
+    ChangePasswordRequest,
     ForgotPasswordRequest,
     LoginRequest,
     MessageResponse,
@@ -65,6 +66,11 @@ async def forgot_password(data: ForgotPasswordRequest, service: AuthServiceDep):
 async def reset_password(data: ResetPasswordRequest, service: AuthServiceDep):
     await service.reset_password(data)
     return {"message": "Password berhasil diubah. Silakan login dengan password baru."}
+
+
+@router.post("/change-password", response_model=TokenResponse, dependencies=throttle)
+async def change_password(data: ChangePasswordRequest, user: CurrentUser, service: AuthServiceDep):
+    return await service.change_password(user, data)
 
 
 @router.get("/me", response_model=UserRead)

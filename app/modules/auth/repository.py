@@ -22,6 +22,15 @@ class RefreshTokenRepository(BaseRepository[RefreshToken]):
             .values(revoked_at=datetime.now(UTC))
         )
 
+    async def delete_all_for_user(self, user_id: int) -> None:
+        """Akhiri semua sesi user tanpa memicu deteksi pencurian.
+
+        Dipakai saat password diganti/di-reset. Token yang dihapus (bukan dicabut) dan dipakai
+        lagi oleh perangkat lama hanya ditolak sebagai "tidak valid", sehingga tidak ikut
+        mengeluarkan sesi baru user tersebut.
+        """
+        await self.db.execute(delete(RefreshToken).where(RefreshToken.user_id == user_id))
+
     async def delete_unusable(self) -> int:
         """Hapus token yang sudah kedaluwarsa atau dicabut. Mengembalikan jumlahnya."""
         result = await self.db.execute(

@@ -23,8 +23,14 @@ from app.modules.user.tasks import send_welcome_email
 
 from .models import PasswordResetToken, RefreshToken
 from .repository import PasswordResetTokenRepository, RefreshTokenRepository
-from .schemas import LoginRequest, RegisterRequest, ResetPasswordRequest, TokenResponse
-from .tasks import send_password_reset_email
+from .schemas import (
+    ChangePasswordRequest,
+    LoginRequest,
+    RegisterRequest,
+    ResetPasswordRequest,
+    TokenResponse,
+)
+from .tasks import send_password_changed_email, send_password_reset_email
 
 INVALID_REFRESH_TOKEN = "Refresh token tidak valid"
 INVALID_RESET_TOKEN = "Tautan reset password tidak valid atau sudah kedaluwarsa"
@@ -127,8 +133,31 @@ class AuthService:
         # Token sekali pakai, dan semua sesi lama dicabut: siapa pun yang mungkin memegang
         # sesi atau tautan lama harus login ulang dengan password baru.
         await self.resets.delete_for_user(user.id)
-        await self.tokens.revoke_all_for_user(user.id)
+        await self.tokens.delete_all_for_user(user.id)
         await self.db.commit()
+        await send_password_changed_email.dispatch(user.id, _now_label())
+
+    async def change_password(self, user: User, data: ChangePasswordRequest) -> TokenResponse:
+        """Ganti password user yang sedang login.
+
+        Perangkat lain dikeluarkan (refresh token dicabut); perangkat ini mendapat pasangan
+        token baru supaya tetap login.
+        """
+        valid, _ = verify_password(data.current_password, user.password_hash)
+        if not valid:
+            # 400, bukan 401: token login-nya sah, hanya password lamanya yang salah.
+            raise BadRequestError("Password saat ini salah")
+        same, _ = verify_password(data.password, user.password_hash)
+        if same:
+            raise BadRequestError("Password baru harus berbeda dari password saat ini")
+
+        user.password_hash = hash_password(data.password)
+        await self.resets.delete_for_user(user.id)
+        await self.tokens.delete_all_for_user(user.id)
+        tokens = await self._issue_tokens(user)  # commit di sini
+
+        await send_password_changed_email.dispatch(user.id, _now_label())
+        return tokens
 
     async def _issue_tokens(self, user: User) -> TokenResponse:
         access_token, expires_in = create_access_token(user.id)
@@ -144,6 +173,10 @@ class AuthService:
         return TokenResponse(
             access_token=access_token, refresh_token=refresh_token, expires_in=expires_in
         )
+
+
+def _now_label() -> str:
+    return datetime.now(UTC).strftime("%d-%m-%Y %H:%M UTC")
 
 
 def get_auth_service(db: DBSession) -> AuthService:

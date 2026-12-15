@@ -32,3 +32,21 @@ async def send_password_reset_email(user_id: int, token: str) -> None:
             },
         )
     )
+
+
+@task(max_attempts=3, backoff=60)
+async def send_password_changed_email(user_id: int, changed_at: str) -> None:
+    """Pemberitahuan keamanan: kalau bukan pemilik akun yang mengganti, ia segera tahu."""
+    async with SessionLocal() as db:
+        user = await db.get(User, user_id)
+    if user is None:
+        return
+
+    await mail.send(
+        Message.from_template(
+            "password_changed",
+            to=user.email,
+            subject=f"Password {settings.APP_NAME} Anda telah diubah",
+            context={"name": user.name, "changed_at": changed_at},
+        )
+    )

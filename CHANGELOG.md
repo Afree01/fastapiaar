@@ -19,9 +19,12 @@ semuanya akan ditandai **Perlu tindakan** di bawah.
 - **Lupa password**: `POST /api/auth/forgot-password` dan `POST /api/auth/reset-password`,
   email reset lewat queue, dan halaman bawaan `/reset-password`. Token acak sekali pakai
   (disimpan sebagai hash, berlaku 60 menit), tidak membocorkan email terdaftar, jeda antar
-  email per akun, dan semua sesi login dicabut setelah reset. `auth:prune-tokens` ikut
+  email per akun, dan semua sesi login diakhiri setelah reset. `auth:prune-tokens` ikut
   menghapus token reset kedaluwarsa. Konfigurasi baru: `APP_URL`, `PASSWORD_RESET_URL`,
   `PASSWORD_RESET_EXPIRE_MINUTES`, `PASSWORD_RESET_THROTTLE_SECONDS`.
+- **Ganti password** saat login: `POST /api/auth/change-password` (wajib password lama, rate
+  limit). Perangkat ini mendapat token baru, perangkat lain dikeluarkan.
+- Email pemberitahuan `Password Anda telah diubah` setelah ganti password maupun reset password.
 
 **Perlu tindakan:** jalankan `python manage.py migrate` (tabel baru `password_reset_tokens`).
 
